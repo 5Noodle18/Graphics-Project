@@ -1,6 +1,7 @@
 use glam::{Vec3,Vec4,Mat4};
 use std::fmt;
 
+#[derive(Clone, Copy)]
 //Vec3 from glam represents a 3-dimensional vector with f32 components, so use these instead of generic Vec<f32>
 pub struct Ray {
     origin: Vec3,
@@ -173,4 +174,3 @@ mod tests {
         assert_eq!(output, "Ray { origin: ([1, 2, 3]), direction: ([0, 1, 0]) }");
     }
 }
-
