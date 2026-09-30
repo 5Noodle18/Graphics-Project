@@ -1,0 +1,200 @@
+/*
+Scene structure to hold all the essentials of a scene. This gets thrown into the Render.
+Should hold:
+- list of point lights
+- ambient light
+- list of scene objects <--- this can by DYNAMIC Shape trait
+- skybox color (default if no ray hit)
+- list of camera, film pairs
+*/
+
+use glam::Vec3;
+use crate::{light::Light, shape::Shape, color::Color, material::Material, sphere::Sphere, plane::Plane, camera::Camera, film::Film, render::Render};
+
+const WIDTH: u32 = 1024;
+const HEIGHT: u32 = 768;
+const PREVIEW_WIDTH: u32 = 320;
+const PREVIEW_HEIGHT: u32 = 240;
+
+pub struct Scene {
+    pub ambient_light: Light,
+    pub scene_lights: Vec<Light>,
+    pub scene_objects: Vec<Box<dyn Shape>>,  //Box allows us to allocate a ?-sized object
+    pub sky_color: Color,
+    pub cameras: Vec<Camera>,
+    pub preview_cam: Camera,
+    pub film: Film
+}
+
+impl Scene {
+
+    pub fn new(ambient_light: Light, scene_lights: Vec<Light>, scene_objects: Vec<Box<dyn Shape>>,
+        sky_color: Color, cameras: Vec<Camera>, preview_cam: Camera, film: Film) -> Self {
+        Scene {
+            ambient_light,
+            scene_lights,
+            scene_objects,
+            sky_color,
+            cameras,
+            preview_cam,
+            film
+        }
+    }
+
+    pub fn new_no_ambient(scene_lights: Vec<Light>, scene_objects: Vec<Box<dyn Shape>>, 
+        sky_color: Color, cameras: Vec<Camera>, preview_cam: Camera, film: Film) -> Self {
+        Scene {
+            ambient_light: Light::new_global(0.0, Color::black()),
+            scene_lights,
+            scene_objects,
+            sky_color,
+            cameras,
+            preview_cam,
+            film
+        }
+    }
+
+    pub fn new_main1() -> Self {
+
+        //object population
+        let mat1 = Material::new(Color::from_255_to_rgb8(255, 192, 103), 1.0, 1.0, 30.0); //orange
+        let mat2 = Material::new(Color::from_255_to_rgb8(130, 200, 229), 1.0, 1.0, 10.0); //blue in true origin
+        let mat3 = Material::new(Color::from_255_to_rgb8(232, 114, 199), 1.0, 1.0, 60.0); //pink
+        let mat4 = Material::new(Color::from_255_to_rgb8(100, 255, 0), 1.0, 1.0, 30.0); //green
+        let floor_mat = Material::new(Color::from_255_to_rgb8(41, 69, 41), 1.0, 1.0, 10.0); //dark_green
+
+        let sphere1 = Sphere::new(Vec3::new(1.0, 1.0, 1.0), 1.0, mat1); //orange
+        let sphere2 = Sphere::new(Vec3::new(0.0, 0.0, 0.0), 1.2, mat2); //blue in true origin
+        let sphere3 = Sphere::new(Vec3::new(0.0, 2.0, -1.0), 1.0, mat3); //pink
+        let sphere4 = Sphere::new(Vec3::new(-5.0, -0.5, 0.0), 1.5, mat4); //green
+        let floor = Plane::new(Vec3::new(0.0, -3.0, 0.0), Vec3::Y, floor_mat); //dark grayish
+        let scene_objects: Vec<Box<dyn Shape>> = vec![
+            Box::new(sphere1),
+            Box::new(sphere2),
+            Box::new(sphere3),
+            Box::new(sphere4),
+            Box::new(floor),
+        ];
+
+        //light population
+        let ambient_light = Light::new_global(1.0, Color::white());   //everything gets full ambient lighting
+        let scene_lights: Vec<Light> = vec![
+            Light::new(Vec3::Y * 5.0, 0.5, Color::white())
+        ]; 
+
+        //camera population 
+        let film = Film::new(WIDTH, HEIGHT); //let's just reuse film
+
+        let cam1 = Camera::new(Vec3::new(4.0, 5.0, 1.0),Vec3::ZERO, film.aspect(), 60.0, 1.0);
+        let cam2 = Camera::new(Vec3::new(-8.0, 2.0, -5.0),Vec3::ZERO, film.aspect(), 50.0, 2.0); 
+        let cam3 = Camera::new(Vec3::new(10.0, 0.0, 5.0),Vec3::ZERO, film.aspect(), 40.0, 2.1);
+        let cam4 = Camera::new(Vec3::new(-3.0, -2.0, 5.0), Vec3::new(-2.0, -1.0, 1.0), film.aspect(), 90.0, 1.0);
+        let cameras = vec![cam1, cam2, cam3, cam4];
+        
+        let preview_cam = cam3;
+        preview_cam.set_aspect(4.0 / 3.0);
+
+        //return
+        Scene {
+            ambient_light,
+            scene_lights,
+            scene_objects,
+            sky_color: Color::from_255_to_rgb8(171, 218, 235),
+            cameras,
+            preview_cam,
+            film
+        }
+    }
+
+    pub fn corner(corner_point: Option<Vec3>) -> Self {
+
+        // ---- object population ---- //
+        //define a 3D corner with 3 planes (cool browns)
+        let corner_point = corner_point.unwrap_or(Vec3::ZERO);
+
+        let x_mat = Material::new(Color::from_255_to_rgb8(112, 69, 41), 1.0, 1.0, 10.0); // facing x
+        let y_mat = Material::new(Color::from_255_to_rgb8(102, 81, 67), 1.0, 1.0, 10.0); // facing y
+        let z_mat = Material::new(Color::from_255_to_rgb8(92, 83, 72), 1.0, 1.0, 10.0);  // facing z
+
+        let xy_plane = Plane::new(corner_point, Vec3::Z, z_mat);
+        let yz_plane = Plane::new(corner_point, Vec3::X, x_mat);
+        let xz_plane = Plane::new(corner_point, Vec3::Y, y_mat);
+
+        //spheres
+        let mat1 = Material::new(Color::from_255_to_rgb8(210, 180, 140), 1.0, 1.0, 30.0); //tan
+        let mat2 = Material::new(Color::from_255_to_rgb8(141, 110, 99), 1.0, 1.0, 10.0);  //chocolate
+        let mat3 = Material::new(Color::from_255_to_rgb8(112, 128, 144), 1.0, 1.0, 60.0); //gray
+        let mat4 = Material::new(Color::from_255_to_rgb8(245, 245, 220), 1.0, 1.0, 30.0); //beige
+
+        let sphere1 = Sphere::new(Vec3::new(1.0, 1.0, 1.0), 1.0, mat1); //orange
+        let sphere2 = Sphere::new(Vec3::new(0.0, 0.0, 0.0), 1.2, mat2); //blue in true origin
+        let sphere3 = Sphere::new(Vec3::new(0.0, 2.0, -1.0), 1.0, mat3); //pink
+        let sphere4 = Sphere::new(Vec3::new(-5.0, -0.5, 0.0), 1.5, mat4); //green
+
+        let scene_objects: Vec<Box<dyn Shape>> = vec![
+            Box::new(sphere1),
+            Box::new(sphere2),
+            Box::new(sphere3),
+            Box::new(sphere4),
+            Box::new(xy_plane),
+            Box::new(yz_plane),
+            Box::new(xz_plane)
+        ];
+
+        // ---- light population ---- //
+        let ambient_light = Light::new_global(0.75, Color::white());    //soft lighting
+        let scene_lights: Vec<Light> = vec![
+            Light::new(Vec3::new(1.0, 5.0, 5.0), 0.5, Color::white()),
+            Light::new(Vec3::new(5.0, 5.0, 1.0), 0.6, Color::white())
+        ];  
+
+        // ---- cam population ---- // dependent on is_preview
+        let film = Film::new(WIDTH, HEIGHT); //let's just reuse film
+
+        let cam1 = Camera::new(Vec3::new(4.0, 5.0, 1.0),Vec3::ZERO, film.aspect(), 60.0, 1.0);
+        let cam2 = Camera::new(Vec3::new(-6.5, -1.5, -3.5),Vec3::new(0.0,0.0,1.0), film.aspect(), 50.0, 2.0); 
+        let cam3 = Camera::new(Vec3::new(10.0, 0.0, 5.0),Vec3::ZERO, film.aspect(), 40.0, 2.1);
+        let cam4 = Camera::new(Vec3::new(-3.0, -1.5, 5.0), Vec3::new(-2.0, -1.0, 1.0), film.aspect(), 70.0, 1.0);
+        let cameras = vec![cam1, cam2, cam3, cam4];
+        
+        let preview_cam = cam3;
+        preview_cam.set_aspect(4.0 / 3.0);  //aspect of preview: 320x240
+
+        //return
+        Scene {
+            ambient_light,
+            scene_lights,
+            scene_objects,
+            sky_color: Color::from_255_to_rgb8(171, 218, 235),
+            cameras,
+            preview_cam,
+            film
+        }
+    }
+
+    //render helper to call in main
+    pub fn render(&self, path: &str) {     
+        //run through each camera in the scene normally
+        for (index, cam) in self.cameras.iter().enumerate() {
+            let final_path =  format!("{}{}.png", path, index);
+            let mut render = Render::new(*cam, self.film.clone(), self); 
+            render.capture_image(&final_path);
+        }
+    }
+
+    pub fn render_preview(&self, camera_index: usize) -> Film {
+        let camera = self.cameras.get(camera_index).copied().unwrap_or(self.preview_cam);
+        let preview_film = Film::new(PREVIEW_WIDTH, PREVIEW_HEIGHT);
+        let mut render = Render::new(camera, preview_film, self);
+        render.render_to_film();
+        render.into_film()
+    }
+
+    //getters
+    pub fn get_ambient_light(&self) -> Light                 { self.ambient_light }
+    pub fn get_scene_lights(&self)  -> &Vec<Light>           { &self.scene_lights }
+    pub fn get_scene_objects(&self) -> &Vec<Box<dyn Shape>>  { &self.scene_objects }  //Box allows us to allocate a ?-sized object
+    pub fn get_sky_color(&self)     -> Color                 { self.sky_color  }
+    pub fn get_cameras(&self)       -> &Vec<Camera>          { &self.cameras  }
+    pub fn get_film(&self)          -> &Film                 { &self.film }
+}

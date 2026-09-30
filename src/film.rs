@@ -13,6 +13,7 @@ use image::{Rgba, RgbaImage};
 use crate::color::Color;
 
 //the Film represents the literal image representation with COUNTABLE pixels (which is why we use u32, not f32)
+#[derive(Clone)]
 pub struct Film {
     width: u32,             //horizontal resolution
     height: u32,            //vertical resolution
@@ -32,6 +33,14 @@ impl Film {
         self.width as f32 / self.height as f32
     }
 
+    pub fn clone(&self) -> Film {
+        Film {
+            width: self.width,
+            height: self.height,
+            pixels: self.pixels.clone()
+        }
+    }
+
     //helper to set and retrieve pixels
     fn index(&self, x: u32, y: u32) -> usize {
         //validate
@@ -48,6 +57,19 @@ impl Film {
 
     pub fn get_pixel(&self, x: u32, y: u32) -> Color {
         self.pixels[self.index(x, y)]
+    }
+
+    pub fn rgba_bytes(&self) -> Vec<u8> {
+        let mut bytes = Vec::with_capacity(self.pixels.len() * 4);
+        for color in &self.pixels {
+            bytes.extend_from_slice(&[
+                to_byte(color.r),
+                to_byte(color.g),
+                to_byte(color.b),
+                to_byte(color.opacity),
+            ]);
+        }
+        bytes
     }
 
     pub fn save(&self, path: &str) -> Result<(), image::ImageError> {
@@ -131,7 +153,7 @@ mod tests {
     #[test]
     fn set_then_get_roundtrip() {
         let mut film = Film::new(10, 10);
-        let c = Color::new(0.2, 0.4, 0.6, 1.0);
+        let c = Color::new_with_opacity(0.2, 0.4, 0.6, 1.0);
         film.set_pixel(3, 4, c);
 
         assert_eq!(film.get_pixel(3, 4), c);
@@ -193,7 +215,7 @@ mod tests {
         let mut film = Film::new(256, 256);
         for y in 0..256 {
             for x in 0..256 {
-                film.set_pixel(x, y, Color::new(x as f32 / 255.0, y as f32 / 255.0, 0.0, 1.0));
+                film.set_pixel(x, y, Color::new_with_opacity(x as f32 / 255.0, y as f32 / 255.0, 0.0, 1.0));
             }
         }
         let path = save_test_image(&film, "gradient");
@@ -233,9 +255,9 @@ mod tests {
         for y in 0..16 {
             for x in 0..32 {
                 let c = if x < 16 {
-                    Color::new(3.0, -2.0, 0.5, 1.0)
+                    Color::new_with_opacity(3.0, -2.0, 0.5, 1.0)
                 } else {
-                    Color::new(-1.0, -1.0, -1.0, 1.0)
+                    Color::new_with_opacity(-1.0, -1.0, -1.0, 1.0)
                 };
                 film.set_pixel(x, y, c);
             }
@@ -253,7 +275,7 @@ mod tests {
         let mut film = Film::new(64, 32);
         for y in 0..32 {
             for x in 0..64 {
-                film.set_pixel(x, y, Color::new(1.0, 0.0, 0.0, x as f32 / 63.0));
+                film.set_pixel(x, y, Color::new_with_opacity(1.0, 0.0, 0.0, x as f32 / 63.0));
             }
         }
         let path = save_test_image(&film, "alpha");

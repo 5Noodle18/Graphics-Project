@@ -12,6 +12,7 @@ Has methods to return a perspective or othographic ray based on parameters s,t t
 Tests were generated using Claude Sonnet 5 (Medium). Running 'cargo test camera' passes all 15 tests.
  */
 
+#[derive(Clone, Copy, Debug)]
 pub struct Camera {
     eye_position: Vec3,
     target_position: Vec3,
@@ -29,7 +30,7 @@ impl Camera {
     // 5 inputs (params) = eye, target, aspect ratio, fov, viewplane distance
     pub fn new(eye: Vec3, target: Vec3, ratio: f32, fov: f32, distance: f32) -> Self {
         /* Useful info:
-        height = 2*(eye-viewplane distance)*tan(theta/2)
+        height = 2*(eye-viewplane distance)*tan(theta/2)s
         width = aspect * height
         basis => (explained in calculate_basis())     
         Note:
@@ -144,6 +145,10 @@ impl Camera {
     }
     pub fn get_basis(&self) -> [Vec3; 3] {
         self.basis
+    }
+
+    pub fn set_aspect(mut self, new_aspect: f32) {
+        self.aspect_ratio = new_aspect;
     }
 }
 
