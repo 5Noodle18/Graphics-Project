@@ -1,10 +1,11 @@
-use eframe::egui::{self, ColorImage, TextureHandle, TextureOptions, Vec2};
+use eframe::{egui::{self, ColorImage, TextureHandle, TextureOptions, Vec2}};
 use glam::Vec3;
 
-use crate::{color::Color, film::Film, scene::Scene};
+use crate::{color::Color, film::Film, scene::{Scene, WIDTH, HEIGHT}, render::Render};
 
 const SCENE_MAIN: usize = 0;
 const SCENE_CORNER: usize = 1;
+const SCENE_COMPARE: usize = 2;
 
 pub fn run(scene: Scene) -> eframe::Result<()> {
     let options = eframe::NativeOptions {
@@ -31,6 +32,7 @@ struct PreviewApp {
     selected_camera: usize,
     selected_object: usize,
     selected_light: usize,
+    filename: String,
 }
 
 impl PreviewApp {
@@ -52,6 +54,7 @@ impl PreviewApp {
             selected_camera,
             selected_object: 0,
             selected_light: 0,
+            filename : "final_image".to_string()
         }
     }
 
@@ -66,6 +69,7 @@ impl PreviewApp {
             .show_ui(ui, |ui| {
                 ui.selectable_value(&mut next_scene, SCENE_MAIN, scene_name(SCENE_MAIN));
                 ui.selectable_value(&mut next_scene, SCENE_CORNER, scene_name(SCENE_CORNER));
+                ui.selectable_value(&mut next_scene, SCENE_COMPARE, scene_name(SCENE_COMPARE));
             });
         if next_scene != self.selected_scene {
             self.selected_scene = next_scene;
@@ -111,12 +115,43 @@ impl PreviewApp {
                     }
                 });
             self.selected_object = next_object;
-
+            //now that we have index, we can get the material of the selected object and allow the user to edit its color, diffuse, specular and phong values
             let mut material = self.scene.scene_objects[self.selected_object].get_mat();
+            //color editing
             let color = material.get_color();
             let mut object_rgb = [color.r, color.g, color.b];
             if ui.color_edit_button_rgb(&mut object_rgb).changed() {
                 material.set_color(Color::new(object_rgb[0], object_rgb[1], object_rgb[2]));
+                self.scene.scene_objects[self.selected_object].set_mat(material);
+                *should_render = true;
+            }
+            //diffuse editing
+            let mut diffuse = material.get_diffuse();
+            if ui
+                .add(egui::Slider::new(&mut diffuse, 0.0..=1.0).text("Diffuse"))
+                .changed()
+            {
+                material.set_diffuse(diffuse);
+                self.scene.scene_objects[self.selected_object].set_mat(material);
+                *should_render = true;
+            }
+            //specular editing
+            let mut specular = material.get_specular();
+            if ui
+                .add(egui::Slider::new(&mut specular, 0.0..=1.0).text("Specular"))
+                .changed()
+            {
+                material.set_specular(specular);
+                self.scene.scene_objects[self.selected_object].set_mat(material);
+                *should_render = true;
+            }
+            //phong editing
+            let mut phong = material.get_phong();
+            if ui
+                .add(egui::Slider::new(&mut phong, 0.0..=100.0).text("Phong"))
+                .changed()
+            {
+                material.set_phong(phong);
                 self.scene.scene_objects[self.selected_object].set_mat(material);
                 *should_render = true;
             }
@@ -189,6 +224,31 @@ impl PreviewApp {
             self.film.get_width(),
             self.film.get_height()
         ));
+
+        // Add a button to save a final image of the scene at full resolution with a given path
+        ui.add_space(10.0);
+        ui.separator();
+        ui.label("Render Final Image");
+        // allow the user to input a path for the final image
+        ui.horizontal(|ui| {
+            ui.label("Enter file name:");
+            ui.text_edit_singleline(&mut self.filename);
+        });
+        //Create String version as owned version
+        let full_path_string = if !self.filename.trim().is_empty() {
+            format!("render/{}.png", self.filename.trim())
+        }
+        else {
+            "render/final_image.png".to_string()
+        };
+        if ui.button("Render!").clicked() {
+            //temporarily create high res film and use the last selected camera, last selected scene
+            let high_res = Film::new(WIDTH, HEIGHT);
+            let cam = &self.scene.cameras[self.selected_camera];
+            let mut render = Render::new(*cam, high_res, &self.scene);
+            render.capture_image(&full_path_string); //use & to deref and convert String to &str
+        }
+        
     }
 }
 
@@ -233,14 +293,16 @@ fn film_image(film: &Film) -> ColorImage {
 
 fn scene_name(index: usize) -> &'static str {
     match index {
-        SCENE_CORNER => "Corner",
-        _ => "Main scene",
+        0 => "Main Scene",
+        1 => "Corner Scene",
+        _ => "Comparison Scene",
     }
 }
 
 fn make_scene(index: usize) -> Scene {
     match index {
-        SCENE_CORNER => Scene::corner(Some(Vec3::new(-7.0, -2.0, -4.0))),
-        _ => Scene::new_main1(),
+        0 => Scene::new_main1(),
+        1 => Scene::corner(Some(Vec3::new(-7.0, -2.0, -4.0))),
+        _ => Scene::comparison(),
     }
 }

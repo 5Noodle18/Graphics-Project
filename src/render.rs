@@ -78,7 +78,7 @@ impl<'a> Render<'a> {
                 //4. Shade (matte- Lambertian)
                 let mut shaded_color = captured_color; //renders default color if no hit
                 if let Some(shape) = captured_object {
-                    //shaded_color = self.shade_pixel(hit_data, shape.get_mat(), self.scene.scene_lights.clone(), self.camera);
+                    shaded_color = self.shade_pixel(hit_data, shape.get_mat(), self.scene.scene_lights.clone(), self.camera);
                 }
 
 
@@ -97,7 +97,7 @@ impl<'a> Render<'a> {
 
     //helper to shade a pixel
     pub fn shade_pixel(&self, hit_data: Hit, mat: Material, light_rays: Vec<Light>, cam: Camera) -> Color {
-        /*            diffuse                    specular
+        /*            diffuse                                  specular
             L = [kd * l * max(0, n.dot(l.direction))] + [ks * l * max(0, n.dot(h))^p]
             where:
                 L = final_intensity, n = normal, h = half-vector

@@ -44,4 +44,13 @@ impl Material {
     pub fn set_color(&mut self, color: Color) {
         self.base_color = color;
     }
+    pub fn set_diffuse(&mut self, diffuse: f32) {
+        self.diffuse = diffuse.clamp(0.0, 1.0);
+    }
+    pub fn set_specular(&mut self, specular: f32) {
+        self.specular = specular.clamp(0.0, 1.0);
+    }
+    pub fn set_phong(&mut self, phong: f32) {
+        self.blinn_phong = phong;
+    }
 }

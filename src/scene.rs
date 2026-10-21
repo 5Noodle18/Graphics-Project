@@ -11,10 +11,10 @@ Should hold:
 use glam::Vec3;
 use crate::{light::Light, shape::Shape, color::Color, material::Material, sphere::Sphere, plane::Plane, camera::Camera, film::Film, render::Render};
 
-const WIDTH: u32 = 1024;
-const HEIGHT: u32 = 768;
-const PREVIEW_WIDTH: u32 = 320;
-const PREVIEW_HEIGHT: u32 = 240;
+pub const WIDTH: u32 = 1024;
+pub const HEIGHT: u32 = 768;
+pub const PREVIEW_WIDTH: u32 = 320;
+pub const PREVIEW_HEIGHT: u32 = 240;
 
 pub struct Scene {
     pub ambient_light: Light,
@@ -79,7 +79,8 @@ impl Scene {
         //light population
         let ambient_light = Light::new_global(1.0, Color::white());   //everything gets full ambient lighting
         let scene_lights: Vec<Light> = vec![
-            Light::new(Vec3::Y * 5.0, 0.5, Color::white())
+            Light::new(Vec3::Y * 5.0, 0.5, Color::white()),
+            Light::new(Vec3::new(5.0, 5.0, 0.0), 0.5, Color::white())
         ]; 
 
         //camera population 
@@ -142,7 +143,7 @@ impl Scene {
         ];
 
         // ---- light population ---- //
-        let ambient_light = Light::new_global(0.75, Color::white());    //soft lighting
+        let ambient_light = Light::new_global(0.4, Color::white());    //soft lighting
         let scene_lights: Vec<Light> = vec![
             Light::new(Vec3::new(1.0, 5.0, 5.0), 0.5, Color::white()),
             Light::new(Vec3::new(5.0, 5.0, 1.0), 0.6, Color::white())
@@ -159,6 +160,59 @@ impl Scene {
         
         let preview_cam = cam3;
         preview_cam.set_aspect(4.0 / 3.0);  //aspect of preview: 320x240
+
+        //return
+        Scene {
+            ambient_light,
+            scene_lights,
+            scene_objects,
+            sky_color: Color::from_255_to_rgb8(171, 218, 235),
+            cameras,
+            preview_cam,
+            film
+        }
+    }
+
+    pub fn comparison() -> Self {
+        
+        // ---- object population ---- //
+        let mat1 = Material::new(Color::from_255_to_rgb8(87, 14, 4), 1.0, 1.0, 50.0); // all dark red
+        let mat2 = Material::new(Color::from_255_to_rgb8(87, 14, 4), 1.0, 0.3, 50.0); 
+        let mat3 = Material::new(Color::from_255_to_rgb8(87, 14, 4), 0.3, 1.0, 50.0); 
+        let mat4 = Material::new(Color::from_255_to_rgb8(87, 14, 4), 0.3, 0.3, 50.0);
+        let floor_mat = Material::new(Color::from_255_to_rgb8(240, 240, 240), 1.0, 1.0, 10.0); //almost white
+
+        let sphere1 = Sphere::new(Vec3::new(-4.5, 0.0, 0.0), 1.0, mat1); 
+        let sphere2 = Sphere::new(Vec3::new(-1.5, 0.0, 0.0), 1.0, mat2); 
+        let sphere3 = Sphere::new(Vec3::new(1.5, 0.0, 0.0), 1.0, mat3); 
+        let sphere4 = Sphere::new(Vec3::new(4.5, 0.0, 0.0), 1.0, mat4);
+        let floor = Plane::new(Vec3::new(0.0, -1.0, 0.0), Vec3::Y, floor_mat); //dark grayish
+        let scene_objects: Vec<Box<dyn Shape>> = vec![
+            Box::new(sphere1),
+            Box::new(sphere2),
+            Box::new(sphere3),
+            Box::new(sphere4),
+            Box::new(floor),
+        ];
+
+        // ---- light population ---- //
+        let ambient_light = Light::new_global(0.1, Color::white());   //everything gets full ambient lighting
+        let scene_lights: Vec<Light> = vec![
+            Light::new(Vec3::new(-2.0, 5.0, -2.0), 0.5, Color::white()),
+            Light::new(Vec3::new(2.0, 5.0, -2.0), 0.5, Color::white())
+        ]; 
+
+        // ---- camera population ---- //
+        let film = Film::new(WIDTH, HEIGHT); //let's just reuse film
+
+        let cam1 = Camera::new(Vec3::new(-7.0, 4.0, 0.0),Vec3::ZERO, film.aspect(), 60.0, 1.0);
+        let cam2 = Camera::new(Vec3::new(7.0, 4.0, 0.0),Vec3::ZERO, film.aspect(), 60.0, 1.0); 
+        let cam3 = Camera::new(Vec3::new(0.0, 2.0, -7.0),Vec3::ZERO, film.aspect(), 60.0, 1.0);
+        let cam4 = Camera::new(Vec3::new(0.0, 2.0, 7.0), Vec3::ZERO, film.aspect(), 60.0, 1.0);
+        let cameras = vec![cam1, cam2, cam3, cam4];
+        
+        let preview_cam = cam3;
+        preview_cam.set_aspect(4.0 / 3.0);
 
         //return
         Scene {

@@ -37,16 +37,7 @@ impl Ray {
     pub fn evaluate(&self, t: f32) -> Vec3 {
         // point = origin + direction * t
         // ex: o = (1,1), d = (2,1), t = 1 --> (3,2), t = 2 --> (5,3)
-        // GOAL: operate per coordinate axis
-
-        //initialize the result Vec3 to store the evaluated point
-        let mut result: Vec3 = Vec3::new(0.0,0.0,0.0);
-        //compute for each coordinate axis
-        result.x = self.origin.x + self.direction.x * t;
-        result.y = self.origin.y + self.direction.y * t;
-        result.z = self.origin.z + self.direction.z * t;
-
-        result  // return the Vec3. x is the first coordinate, y is the second, etc.
+        self.origin + (self.direction * t)
     }
 
     // transform the Ray using a 4x4 matrix
