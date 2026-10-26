@@ -1,0 +1,304 @@
+/*
+Define a structure that can hold many primitive triangle structs.
+Purposely, triangles do not implement Shape - polyMesh struct does. This is done for optimization.
+NOTE: we should not store triangles themselves (duplicate vertices), we will store a
+      list of verticles (mesh points), and each triangle will be built during runtime from a list of indices (mesh triangles)
+This file alone has access to Triangle as only the polyMesh needs to know how intersection works
+ */
+
+use glam::{Vec3};
+use crate::{material::Material, color::Color, shape::{Hit, Shape, Transform}};
+
+pub struct TriangleHit {
+    t: f32,
+    point: Vec3,
+    weighted_normal: Vec3,
+}
+
+#[derive(Clone, Debug)]
+pub struct Triangle {
+    vertex_a: Vec3,         //point
+    vertex_b: Vec3,         //point
+    vertex_c: Vec3,         //point
+    vertex_normal_a: Vec3,  //dir
+    vertex_normal_b: Vec3,  //dir
+    vertex_normal_c: Vec3,  //dir
+    face_normal: Vec3,      //direction, unweighted of vertex normals
+}
+impl Triangle {
+    pub fn new(a: Vec3, b: Vec3, c: Vec3) -> Self {
+        let face = (b-a).cross(c-a).normalize();
+        Triangle {
+            vertex_a: a,
+            vertex_b: b,
+            vertex_c: c,
+            vertex_normal_a: face,
+            vertex_normal_b: face,
+            vertex_normal_c: face,
+            face_normal: face,
+        }
+    }
+
+    fn with_normals(a: Vec3, b: Vec3, c: Vec3, normals: [Vec3; 3]) -> Self {
+        let mut triangle = Self::new(a, b, c);
+        triangle.vertex_normal_a = normals[0];
+        triangle.vertex_normal_b = normals[1];
+        triangle.vertex_normal_c = normals[2];
+        triangle
+    }
+
+    pub fn get_ray_intersection_result(&self, ray: crate::ray::Ray) -> Option<TriangleHit> {
+        /*we need to use barycentric coord checking to know if hit occurs. Assumptions are that we have:
+        vertices a, b, c, edges ab = (b-a) and ac = (c-a). Triangle travels CCW a-->b-->c.
+        Greek notation: alpha is for a, beta is for b, gamma is for c
+
+        Supposing beta parameterizes (b-a) and gamma parameterizes (c-a), then:
+            p = a + beta(b-a) + gamma(c-a)
+        and is only VALID IF beta,gamma > 0 AND beta + gamma <= 1
+        Setting o + t*d (ray) = p, then we get the linear system: beta(a-b) + gamma(a-c) + t*d = a-o
+
+        Solving the 3 equation linear system requires Cramer's rule, which we can expand using the Moller-Trumbore algorithm
+
+        We accept a hit when checking in this order:
+            1. if t in [tmin, tmax]
+            2. if gamma in [0,1]
+            3. if beta in [0, 1-gamma]
+        */
+
+        let direction = ray.get_direction();
+        let edge_ab = self.vertex_b - self.vertex_a;
+        let edge_ac = self.vertex_c - self.vertex_a;
+        let p = direction.cross(edge_ac);
+        let determinant = edge_ab.dot(p);
+        if determinant.abs() < f32::EPSILON { // Quick determinant check for early escape
+            return None;
+        }
+
+        let inverse_determinant = determinant.recip();  // store 1/det locally since we use it a lot
+        let from_a = ray.get_origin() - self.vertex_a;
+        let beta = from_a.dot(p) * inverse_determinant;
+        if !(0.0..=1.0).contains(&beta) {   // parameter beta has to clamp within [0,1] or else the barycentric coords are actually off triangle
+            return None;
+        }
+
+        let q = from_a.cross(edge_ab);
+        let gamma = direction.dot(q) * inverse_determinant;
+        if gamma < 0.0 || beta + gamma > 1.0 {  // paramater gamma to clamp within [0, 1-beta] for same reason
+            return None;
+        }
+
+        let t = edge_ac.dot(q) * inverse_determinant;
+        if t <= 0.0 {
+            return None;
+        }
+
+        //use parameter weights to calculate a weighted normal for smooth shading. This assumes vertex_normals have been set.
+        let alpha = 1.0 - beta - gamma;
+        let mut weighted_normal = (
+            alpha * self.vertex_normal_a
+            + beta * self.vertex_normal_b
+            + gamma * self.vertex_normal_c)
+            .normalize();  //basically the sum of all weighted vertex normals, normalized  
+
+        if weighted_normal == Vec3::ZERO {
+            weighted_normal = self.face_normal;
+        }
+
+        Some(TriangleHit {
+            t,
+            point: ray.evaluate(t),
+            weighted_normal,
+        })
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct PolyMesh {
+    transform: Transform,
+    material: Material,
+    vertices: Vec<Vec3>, //list of Vec3's representing worldspace           x,y,z
+    vertices_normals: Vec<Vec3>, //corresponding list for each vertex's normal
+    triangle_indices: Vec<[usize; 3]>, //list of ints representing indices into vertices  i,j,k
+}
+
+impl Shape for PolyMesh {
+    fn get_mat(&self) -> Material {
+        self.material
+    }
+
+    fn set_mat(&mut self, material: Material) {
+        self.material = material;
+    }
+
+    fn get_transform(&self) -> Transform {
+        self.transform
+    }
+
+    fn get_ray_intersection_result(&self, ray: crate::ray::Ray) -> Option<Hit> {
+         /* THE IDEA:
+        Build the triangles, while performing a linear search to know which triangle was hit. Return the closest one (smallest t).
+         */
+        let mut min_hit: Option<TriangleHit> = None; //has to be Option bc could be we miss all triangles
+        let mut min_t = f32::INFINITY;
+        for index_set in &self.triangle_indices {
+
+            //build triangle per index set
+            let Some(&a) = self.vertices.get(index_set[0]) else {continue;};
+            let Some(&b) = self.vertices.get(index_set[1]) else {continue;};
+            let Some(&c) = self.vertices.get(index_set[2]) else {continue;};
+            let Some(&normal_a) = self.vertices_normals.get(index_set[0]) else {continue;};
+            let Some(&normal_b) = self.vertices_normals.get(index_set[1]) else {continue;};
+            let Some(&normal_c) = self.vertices_normals.get(index_set[2]) else {continue;};
+            let triangle = Triangle::with_normals(a, b, c, [normal_a, normal_b, normal_c]);
+
+            if let Some(hit) = triangle.get_ray_intersection_result(ray) {
+                if hit.t < min_t {
+                    min_t = hit.t;
+                    min_hit = Some(hit);    //safe bc we're already inside the block
+                }
+            }
+        }
+
+        if min_hit.is_none() {  //we never hit anything
+            return None;
+        }
+        let t_hit = min_hit.unwrap();
+        Some(Hit {
+            t: t_hit.t,
+            point: t_hit.point,
+            normal: t_hit.weighted_normal,
+            mat: self.material,
+        })
+    }
+}
+
+impl PolyMesh {
+    pub fn new(transform: Transform, material: Material) -> Self {
+        PolyMesh {
+            transform,
+            material,
+            vertices: Vec::new(),
+            triangle_indices: Vec::new(),
+            vertices_normals: Vec::new(),
+        }
+    }
+
+    pub fn new_with_triangles(transform: Transform, material: Material, vertices: Vec<Vec3>, indices: Vec<[usize; 3]>) -> Self {
+        let vertices_normals = Self::calculate_vertex_normals(&vertices, &indices);
+        PolyMesh {
+            transform,
+            material,
+            vertices,
+            triangle_indices: indices,
+            vertices_normals,
+        }
+    }
+
+    pub fn calculate_vertex_normals(vertices: &[Vec3], indices: &[[usize; 3]]) -> Vec<Vec3> {
+        let mut normal_sums = vec![Vec3::ZERO; vertices.len()];
+
+        for index_set in indices {
+            let Some(&a) = vertices.get(index_set[0]) else {continue;};
+            let Some(&b) = vertices.get(index_set[1]) else {continue;};
+            let Some(&c) = vertices.get(index_set[2]) else {continue;};
+            let face_normal = (b-a).cross(c-a).normalize();
+            if face_normal == Vec3::ZERO {
+                continue;
+            }
+
+            for &vertex_index in index_set {
+                normal_sums[vertex_index] += face_normal;
+            }
+        }
+
+        normal_sums
+            .into_iter()
+            .map(Vec3::normalize_or_zero)
+            .collect()
+    }
+
+    //getters
+    pub fn get_transform(&self) -> Transform {
+        self.transform
+    }
+    pub fn get_point(&self) -> Vec3 {
+        self.transform.translation
+    }
+    pub fn get_mat(&self) -> Material {
+        self.material
+    }
+    pub fn get_color(&self) -> Color {
+        self.material.get_color()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{color::Color, ray::Ray};
+
+    fn test_material() -> Material {
+        Material::new(Color::white(), 1.0, 0.0, 1.0)
+    }
+
+    #[test]
+    fn triangle_intersection_returns_barycentric_hit_and_normal() {
+        let triangle =
+            Triangle::with_normals(Vec3::ZERO, Vec3::X, Vec3::Y, [Vec3::X, Vec3::Y, Vec3::Z]);
+        let ray = Ray::new(Vec3::new(0.25, 0.25, 1.0), -Vec3::Z);
+
+        let hit = triangle.get_ray_intersection_result(ray).unwrap();
+
+        assert!((hit.t - 1.0).abs() < 1.0e-6);
+        assert!((hit.point - Vec3::new(0.25, 0.25, 0.0)).length() < 1.0e-6);
+        let expected_normal = (0.5 * Vec3::X + 0.25 * Vec3::Y + 0.25 * Vec3::Z).normalize();
+        assert!((hit.weighted_normal - expected_normal).length() < 1.0e-6);
+    }
+
+    #[test]
+    fn triangle_intersection_rejects_outside_and_behind_ray() {
+        let triangle = Triangle::new(Vec3::ZERO, Vec3::X, Vec3::Y);
+
+        assert!(triangle
+            .get_ray_intersection_result(Ray::new(Vec3::new(1.0, 1.0, 1.0), -Vec3::Z))
+            .is_none());
+        assert!(triangle
+            .get_ray_intersection_result(Ray::new(Vec3::new(0.25, 0.25, -1.0), -Vec3::Z))
+            .is_none());
+    }
+
+    #[test]
+    fn mesh_returns_nearest_triangle_hit() {
+        let mesh = PolyMesh::new_with_triangles(
+            Transform::new(Vec3::ZERO),
+            test_material(),
+            vec![
+                Vec3::new(-1.0, -1.0, 0.0),
+                Vec3::new(1.0, -1.0, 0.0),
+                Vec3::new(0.0, 1.0, 0.0),
+                Vec3::new(-1.0, -1.0, -2.0),
+                Vec3::new(1.0, -1.0, -2.0),
+                Vec3::new(0.0, 1.0, -2.0),
+            ],
+            vec![[0, 1, 2], [3, 4, 5]],
+        );
+        let ray = Ray::new(Vec3::new(0.0, 0.0, 1.0), -Vec3::Z);
+
+        let hit = mesh.get_ray_intersection_result(ray).unwrap();
+
+        assert!((hit.t - 1.0).abs() < 1.0e-6);
+        assert!((hit.point.z).abs() < 1.0e-6);
+    }
+
+    #[test]
+    fn vertex_normals_average_adjacent_face_normals() {
+        let vertices = [Vec3::ZERO, Vec3::X, Vec3::Y, Vec3::Z];
+        let indices = [[0, 1, 2], [0, 3, 1]];
+
+        let normals = PolyMesh::calculate_vertex_normals(&vertices, &indices);
+        let expected = (Vec3::Z + Vec3::Y).normalize();
+
+        assert!((normals[0] - expected).length() < 1.0e-6);
+        assert_eq!(normals[2], Vec3::Z);
+    }
+}

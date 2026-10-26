@@ -226,6 +226,77 @@ impl Scene {
         }
     }
 
+    pub fn pyramid() -> Self {
+        let pyramid_material =
+            Material::new(Color::from_255_to_rgb8(196, 132, 58), 1.0, 0.25, 24.0);
+        let ground_material =
+            Material::new(Color::from_255_to_rgb8(34, 139, 34), 1.0, 0.0, 1.0);
+
+        let pyramid_lift = 0.5;
+        let vertices = vec![
+            Vec3::new(-1.5, pyramid_lift, -1.5),
+            Vec3::new(1.5, pyramid_lift, -1.5),
+            Vec3::new(1.5, pyramid_lift, 1.5),
+            Vec3::new(-1.5, pyramid_lift, 1.5),
+            Vec3::new(0.0, 3.0 + pyramid_lift, 0.0),
+        ];
+        let triangle_indices = vec![
+            [0, 4, 1],
+            [1, 4, 2],
+            [2, 4, 3],
+            [3, 4, 0],
+            [0, 1, 2],
+            [0, 2, 3],
+        ];
+        let pyramid = crate::polyMesh::PolyMesh::new_with_triangles(
+            crate::shape::Transform::new(Vec3::ZERO),
+            pyramid_material,
+            vertices,
+            triangle_indices,
+        );
+        let ground = Plane::new(Vec3::ZERO, Vec3::Y, ground_material);
+        let scene_objects: Vec<Box<dyn Shape>> =
+            vec![Box::new(pyramid), Box::new(ground)];
+
+        let ambient_light = Light::new_global(0.25, Color::white());
+        let scene_lights = vec![
+            Light::new(Vec3::new(-3.0, 7.0, -4.0), 0.8, Color::white()),
+            Light::new(Vec3::new(4.0, 5.0, 3.0), 0.35, Color::white()),
+        ];
+
+        let film = Film::new(WIDTH, HEIGHT);
+        let target = Vec3::new(0.0, 1.2, 0.0);
+        let cam1 = Camera::new(Vec3::new(5.5, 4.5, 7.0), target, film.aspect(), 45.0, 1.0);
+        let cam2 = Camera::new(Vec3::new(-7.0, 3.5, 2.5), target, film.aspect(), 45.0, 1.0);
+        let cam3 = Camera::new(Vec3::new(0.0, 5.0, 9.0), target, film.aspect(), 45.0, 1.0);
+        let off_center_target = Vec3::new(3.0, 1.2, 0.0);
+        let cam4 = Camera::new(
+            Vec3::new(5.5, 4.5, 7.0),
+            off_center_target,
+            film.aspect(),
+            45.0,
+            1.0,
+        );
+        let cameras = vec![cam1, cam2, cam3, cam4];
+        let preview_cam = Camera::new(
+            Vec3::new(5.5, 4.5, 7.0),
+            target,
+            PREVIEW_WIDTH as f32 / PREVIEW_HEIGHT as f32,
+            45.0,
+            1.0,
+        );
+
+        Scene {
+            ambient_light,
+            scene_lights,
+            scene_objects,
+            sky_color: Color::from_255_to_rgb8(135, 206, 235),
+            cameras,
+            preview_cam,
+            film,
+        }
+    }
+
     //render helper to call in main
     pub fn render(&self, path: &str) {     
         //run through each camera in the scene normally

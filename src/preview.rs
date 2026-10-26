@@ -6,6 +6,7 @@ use crate::{color::Color, film::Film, scene::{Scene, WIDTH, HEIGHT}, render::Ren
 const SCENE_MAIN: usize = 0;
 const SCENE_CORNER: usize = 1;
 const SCENE_COMPARE: usize = 2;
+const SCENE_PYRAMID: usize = 3;
 
 pub fn run(scene: Scene) -> eframe::Result<()> {
     let options = eframe::NativeOptions {
@@ -70,6 +71,7 @@ impl PreviewApp {
                 ui.selectable_value(&mut next_scene, SCENE_MAIN, scene_name(SCENE_MAIN));
                 ui.selectable_value(&mut next_scene, SCENE_CORNER, scene_name(SCENE_CORNER));
                 ui.selectable_value(&mut next_scene, SCENE_COMPARE, scene_name(SCENE_COMPARE));
+                ui.selectable_value(&mut next_scene, SCENE_PYRAMID, scene_name(SCENE_PYRAMID));
             });
         if next_scene != self.selected_scene {
             self.selected_scene = next_scene;
@@ -295,7 +297,8 @@ fn scene_name(index: usize) -> &'static str {
     match index {
         0 => "Main Scene",
         1 => "Corner Scene",
-        _ => "Comparison Scene",
+        2 => "Comparison Scene",
+        _ => "Pyramid Scene",
     }
 }
 
@@ -303,6 +306,7 @@ fn make_scene(index: usize) -> Scene {
     match index {
         0 => Scene::new_main1(),
         1 => Scene::corner(Some(Vec3::new(-7.0, -2.0, -4.0))),
-        _ => Scene::comparison(),
+        2 => Scene::comparison(),
+        _ => Scene::pyramid(),
     }
 }
