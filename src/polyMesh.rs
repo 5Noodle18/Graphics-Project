@@ -9,10 +9,12 @@ This file alone has access to Triangle as only the polyMesh needs to know how in
 use glam::{Vec3};
 use crate::{material::Material, color::Color, shape::{Hit, Shape, Transform}};
 
+//main difference from Hit is that we don't return a material (since that belongs to mesh instead)
 pub struct TriangleHit {
     t: f32,
     point: Vec3,
     weighted_normal: Vec3,
+    is_outline: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -47,7 +49,7 @@ impl Triangle {
         triangle
     }
 
-    pub fn get_ray_intersection_result(&self, ray: crate::ray::Ray) -> Option<TriangleHit> {
+    pub fn get_ray_intersection_result(&self, ray: crate::ray::Ray, is_smooth: bool) -> Option<TriangleHit> {
         /*we need to use barycentric coord checking to know if hit occurs. Assumptions are that we have:
         vertices a, b, c, edges ab = (b-a) and ac = (c-a). Triangle travels CCW a-->b-->c.
         Greek notation: alpha is for a, beta is for b, gamma is for c
@@ -92,22 +94,29 @@ impl Triangle {
             return None;
         }
 
-        //use parameter weights to calculate a weighted normal for smooth shading. This assumes vertex_normals have been set.
+        let mut weighted_normal = self.face_normal; 
         let alpha = 1.0 - beta - gamma;
-        let mut weighted_normal = (
-            alpha * self.vertex_normal_a
-            + beta * self.vertex_normal_b
-            + gamma * self.vertex_normal_c)
-            .normalize();  //basically the sum of all weighted vertex normals, normalized  
+        //use parameter weights to calculate a weighted normal for smooth shading. This assumes vertex_normals have been set.
+        if is_smooth {
+            weighted_normal = (
+                alpha * self.vertex_normal_a
+                + beta * self.vertex_normal_b
+                + gamma * self.vertex_normal_c)
+                .normalize();  //basically the sum of all weighted vertex normals, normalized  
 
-        if weighted_normal == Vec3::ZERO {
-            weighted_normal = self.face_normal;
+            if weighted_normal == Vec3::ZERO {
+                weighted_normal = self.face_normal;
+            }
         }
 
+     let thresh = 0.01;
+     let is_outline = (alpha < thresh || beta < thresh || gamma < thresh);
+        //since we're here, might as well check if alpha, beta, or gamma =~ 0.0 <-- means they are an OUTLINE
         Some(TriangleHit {
             t,
             point: ray.evaluate(t),
             weighted_normal,
+            is_outline
         })
     }
 }
@@ -151,7 +160,7 @@ impl Shape for PolyMesh {
             let Some(&normal_c) = self.vertices_normals.get(index_set[2]) else {continue;};
             let triangle = Triangle::with_normals(a, b, c, [normal_a, normal_b, normal_c]);
 
-            if let Some(hit) = triangle.get_ray_intersection_result(ray) {
+            if let Some(hit) = triangle.get_ray_intersection_result(ray, true) {
                 if hit.t < min_t {
                     min_t = hit.t;
                     min_hit = Some(hit);    //safe bc we're already inside the block
@@ -162,12 +171,22 @@ impl Shape for PolyMesh {
         if min_hit.is_none() {  //we never hit anything
             return None;
         }
+
+        //unwrap the triangleHit from its Option<>
         let t_hit = min_hit.unwrap();
+
+        //outline checking
+        let mut hit_mat = self.get_mat();
+        if t_hit.is_outline {
+            hit_mat.set_color(Color::black());
+        }
+
+        //return
         Some(Hit {
             t: t_hit.t,
             point: t_hit.point,
             normal: t_hit.weighted_normal,
-            mat: self.material,
+            mat: hit_mat,
         })
     }
 }
@@ -247,7 +266,7 @@ mod tests {
             Triangle::with_normals(Vec3::ZERO, Vec3::X, Vec3::Y, [Vec3::X, Vec3::Y, Vec3::Z]);
         let ray = Ray::new(Vec3::new(0.25, 0.25, 1.0), -Vec3::Z);
 
-        let hit = triangle.get_ray_intersection_result(ray).unwrap();
+        let hit = triangle.get_ray_intersection_result(ray, true).unwrap();
 
         assert!((hit.t - 1.0).abs() < 1.0e-6);
         assert!((hit.point - Vec3::new(0.25, 0.25, 0.0)).length() < 1.0e-6);
@@ -260,10 +279,10 @@ mod tests {
         let triangle = Triangle::new(Vec3::ZERO, Vec3::X, Vec3::Y);
 
         assert!(triangle
-            .get_ray_intersection_result(Ray::new(Vec3::new(1.0, 1.0, 1.0), -Vec3::Z))
+            .get_ray_intersection_result(Ray::new(Vec3::new(1.0, 1.0, 1.0), -Vec3::Z), true)
             .is_none());
         assert!(triangle
-            .get_ray_intersection_result(Ray::new(Vec3::new(0.25, 0.25, -1.0), -Vec3::Z))
+            .get_ray_intersection_result(Ray::new(Vec3::new(0.25, 0.25, -1.0), -Vec3::Z), true)
             .is_none());
     }
 

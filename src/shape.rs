@@ -7,6 +7,7 @@ Defines a struct Transform as a common factor for world space, size and orientat
 use glam::{Vec3, Quat};
 use crate::{ray::Ray, material::Material};
 
+#[derive(Clone, Copy, Debug)]
 pub struct Hit {
     pub t: f32,         //the time at which ray intersects
     pub point: Vec3,    //the point at this time
