@@ -77,7 +77,7 @@ impl<'a> Render<'a> {
 
                 //4. Shade (matte- Lambertian)
                 let mut shaded_color = captured_color; //renders default color if no hit
-                if let Some(shape) = captured_object {
+                if let Some(_shape) = captured_object {
                     shaded_color = self.shade_pixel(hit_data, hit_data.mat, self.scene.scene_lights.clone(), self.camera);
                 }
 

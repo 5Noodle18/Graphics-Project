@@ -16,6 +16,7 @@ pub mod scene;
 pub mod ray;
 pub mod preview;
 pub mod polyMesh;
+pub mod obj_loader;
 
 fn main() {
     //create the scenes pre-defined in scene.rs if --render flag is provided in terminal

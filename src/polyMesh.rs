@@ -109,8 +109,8 @@ impl Triangle {
             }
         }
 
-     let thresh = 0.01;
-     let is_outline = (alpha < thresh || beta < thresh || gamma < thresh);
+     let thresh = 0.001;
+     let is_outline = alpha < thresh || beta < thresh || gamma < thresh;
         //since we're here, might as well check if alpha, beta, or gamma =~ 0.0 <-- means they are an OUTLINE
         Some(TriangleHit {
             t,
@@ -204,6 +204,16 @@ impl PolyMesh {
 
     pub fn new_with_triangles(transform: Transform, material: Material, vertices: Vec<Vec3>, indices: Vec<[usize; 3]>) -> Self {
         let vertices_normals = Self::calculate_vertex_normals(&vertices, &indices);
+        PolyMesh {
+            transform,
+            material,
+            vertices,
+            triangle_indices: indices,
+            vertices_normals,
+        }
+    }
+
+    pub fn new_with_normals(transform: Transform, material: Material, vertices: Vec<Vec3>, indices: Vec<[usize; 3]>, vertices_normals: Vec<Vec3>) -> Self {
         PolyMesh {
             transform,
             material,

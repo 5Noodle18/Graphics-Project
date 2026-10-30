@@ -7,6 +7,7 @@ const SCENE_MAIN: usize = 0;
 const SCENE_CORNER: usize = 1;
 const SCENE_COMPARE: usize = 2;
 const SCENE_PYRAMID: usize = 3;
+const SCENE_SUZY: usize = 4;
 
 pub fn run(scene: Scene) -> eframe::Result<()> {
     let options = eframe::NativeOptions {
@@ -72,6 +73,7 @@ impl PreviewApp {
                 ui.selectable_value(&mut next_scene, SCENE_CORNER, scene_name(SCENE_CORNER));
                 ui.selectable_value(&mut next_scene, SCENE_COMPARE, scene_name(SCENE_COMPARE));
                 ui.selectable_value(&mut next_scene, SCENE_PYRAMID, scene_name(SCENE_PYRAMID));
+                ui.selectable_value(&mut next_scene, SCENE_SUZY, scene_name(SCENE_SUZY));
             });
         if next_scene != self.selected_scene {
             self.selected_scene = next_scene;
@@ -298,7 +300,8 @@ fn scene_name(index: usize) -> &'static str {
         0 => "Main Scene",
         1 => "Corner Scene",
         2 => "Comparison Scene",
-        _ => "Pyramid Scene",
+        3 => "Pyramid Scene",
+        _ => "Suzanne Scene",
     }
 }
 
@@ -307,6 +310,7 @@ fn make_scene(index: usize) -> Scene {
         0 => Scene::new_main1(),
         1 => Scene::corner(Some(Vec3::new(-7.0, -2.0, -4.0))),
         2 => Scene::comparison(),
-        _ => Scene::pyramid(),
+        3 => Scene::pyramid(),
+        _ => Scene::mesh_test(),
     }
 }

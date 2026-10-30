@@ -45,17 +45,17 @@ impl Shape for Sphere {
         let eye = ray.get_origin();
         let d = ray.get_direction();
 
-        let A = d.dot(d);
-        let B = 2.0* d.dot(eye - self.get_position());
-        let C = (eye - self.get_position()).dot(eye - self.get_position()) - (self.get_radius() * self.get_radius());
+        let a = d.dot(d);
+        let b = 2.0* d.dot(eye - self.get_position());
+        let c = (eye - self.get_position()).dot(eye - self.get_position()) - (self.get_radius() * self.get_radius());
 
-        let discriminant = B * B - 4.0 * A * C;
+        let discriminant = b * b - 4.0 * a * c;
 
         if discriminant < 0.0 { //Miss
             return None;
         }
         else if discriminant == 0.0 { //Graze
-            let t = -B / (2.0 * A);
+            let t = -b / (2.0 * a);
 
             if t > 0.0 { //hit has to be in front of ray
 
@@ -73,8 +73,8 @@ impl Shape for Sphere {
             }
         } else { //Hit
             let root_discriminant = discriminant.sqrt();
-            let t_far = (-B + root_discriminant) / (2.0 * A);
-            let t_near = (-B - root_discriminant) / (2.0 * A);
+            let t_far = (-b + root_discriminant) / (2.0 * a);
+            let t_near = (-b - root_discriminant) / (2.0 * a);
             
             if t_near > 0.0 {       //common case
 
