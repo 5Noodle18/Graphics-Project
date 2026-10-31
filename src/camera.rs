@@ -95,7 +95,7 @@ impl Camera {
             direction = p - eye
     */
     pub fn get_perspective_ray(&self, s: f32, t: f32) -> Ray {
-        let [u, v, w] = self.basis;
+        let [u, v, _w] = self.basis;
         
         let point = self.lower_left + (s * self.width * u) + (t * self.height * v);
 

@@ -9,7 +9,7 @@ Should hold:
 */
 
 use glam::Vec3;
-use crate::{light::Light, shape::Shape, color::Color, material::Material, sphere::Sphere, plane::Plane, camera::Camera, film::Film, render::Render};
+use crate::{camera::Camera, color::Color, film::Film, light::Light, material::Material, obj_loader::ObjLoader, plane::Plane, render::Render, shape::Shape, sphere::Sphere};
 
 pub const WIDTH: u32 = 1024;
 pub const HEIGHT: u32 = 768;
@@ -356,34 +356,8 @@ impl Scene {
         }
     }
 
-    //render helper to call in main
-    pub fn render(&self, path: &str) {     
-        //run through each camera in the scene normally
-        for (index, cam) in self.cameras.iter().enumerate() {
-            let final_path =  format!("{}{}.png", path, index);
-            let mut render = Render::new(*cam, self.film.clone(), self); 
-            render.capture_image(&final_path);
-        }
-    }
-
-    pub fn render_preview(&self, camera_index: usize) -> Film {
-        let camera = self.cameras.get(camera_index).copied().unwrap_or(self.preview_cam);
-        let preview_film = Film::new(PREVIEW_WIDTH, PREVIEW_HEIGHT);
-        let mut render = Render::new(camera, preview_film, self);
-        render.render_to_film();
-        render.into_film()
-    }
-
-    //getters
-    pub fn get_ambient_light(&self) -> Light                 { self.ambient_light }
-    pub fn get_scene_lights(&self)  -> &Vec<Light>           { &self.scene_lights }
-    pub fn get_scene_objects(&self) -> &Vec<Box<dyn Shape>>  { &self.scene_objects }  //Box allows us to allocate a ?-sized object
-    pub fn get_sky_color(&self)     -> Color                 { self.sky_color  }
-    pub fn get_cameras(&self)       -> &Vec<Camera>          { &self.cameras  }
-    pub fn get_film(&self)          -> &Film                 { &self.film }
-
     pub fn mesh_test() -> Self {
-        let mut suzanne = crate::obj_loader::ObjLoader::load_model(
+        let mut suzanne = ObjLoader::load_model(
             std::path::Path::new("models/suzanne.obj"),
         )
         .expect("failed to load models/suzanne.obj");
@@ -433,4 +407,111 @@ impl Scene {
             film,
         }
     }
+
+    pub fn mesh_vase() -> Self {
+        //loading different meshes
+        let mut backdrop = ObjLoader::load_model(
+            std::path::Path::new("models/corner_backdrop.obj"),
+        )
+        .expect("failed to load models/corner_backdrop.obj");
+        let mut table = ObjLoader::load_model(
+            std::path::Path::new("models/table.obj"),
+        )
+        .expect("failed to load models/table.obj");
+        let mut vase = ObjLoader::load_model(
+            std::path::Path::new("models/vase.obj"),
+        )
+        .expect("failed to load models/vase.obj");
+        //setting their mats
+        backdrop.set_mat(Material::new(
+            Color::from_255_to_rgb8(240, 238, 233),  //off-white
+            0.9,
+            0.05,
+            2.0,
+        ));
+        table.set_mat(Material::new(
+            Color::from_255_to_rgb8(115, 79, 54), //brownish
+            0.7,
+            0.3,
+            15.0,
+        ));
+        vase.set_mat(Material::new(
+            Color::from_255_to_rgb8(235, 94, 85),   //ceramic
+            0.6,
+            0.7,
+            40.0,
+        ));
+
+        //skipping floor since that's what the backdrop's for
+        let scene_objects: Vec<Box<dyn Shape>> = vec![
+            Box::new(backdrop),
+            Box::new(table),
+            Box::new(vase),
+        ];
+
+        let ambient_light = Light::new_global(0.75, Color::white());
+        let scene_lights = vec![
+            Light::new(
+                Vec3::new(3.0, 5.0, 4.0),
+                0.65,
+                Color::from_255_to_rgb8(84, 188, 123),
+            ),
+            Light::new(
+                Vec3::new(0.0, 0.0, 5.0),
+                0.8,
+                Color::white(),
+            )
+        ];
+
+        let film = Film::new(WIDTH, HEIGHT);
+        let target = Vec3::new(0.0, 0.0, 0.0);
+        let cameras = vec![
+            Camera::new(Vec3::new(12.0, 5.0, 4.0), target, film.aspect(), 45.0, 1.0),
+            Camera::new(Vec3::new(0.0, 5.0, 15.5), target, film.aspect(), 45.0, 1.0),
+            Camera::new(Vec3::new(-12.5, 5.0, 4.0), target, film.aspect(), 45.0, 1.0),
+        ];
+        let preview_cam = Camera::new(
+            Vec3::new(3.5, 2.5, 5.5),
+            target,
+            PREVIEW_WIDTH as f32 / PREVIEW_HEIGHT as f32,
+            45.0,
+            1.0,
+        );
+
+        Scene {
+            ambient_light,
+            scene_lights,
+            scene_objects,
+            sky_color: Color::from_255_to_rgb8(135, 206, 235),
+            cameras,
+            preview_cam,
+            film,
+        }
+    }
+
+    //render helper to call in main
+    pub fn render(&self, path: &str) {     
+        //run through each camera in the scene normally
+        for (index, cam) in self.cameras.iter().enumerate() {
+            let final_path =  format!("{}{}.png", path, index);
+            let mut render = Render::new(*cam, self.film.clone(), self); 
+            render.capture_image(&final_path);
+        }
+    }
+
+    pub fn render_preview(&self, camera_index: usize) -> Film {
+        let camera = self.cameras.get(camera_index).copied().unwrap_or(self.preview_cam);
+        let preview_film = Film::new(PREVIEW_WIDTH, PREVIEW_HEIGHT);
+        let mut render = Render::new(camera, preview_film, self);
+        render.render_to_film();
+        render.into_film()
+    }
+
+    //getters
+    pub fn get_ambient_light(&self) -> Light                 { self.ambient_light }
+    pub fn get_scene_lights(&self)  -> &Vec<Light>           { &self.scene_lights }
+    pub fn get_scene_objects(&self) -> &Vec<Box<dyn Shape>>  { &self.scene_objects }  //Box allows us to allocate a ?-sized object
+    pub fn get_sky_color(&self)     -> Color                 { self.sky_color  }
+    pub fn get_cameras(&self)       -> &Vec<Camera>          { &self.cameras  }
+    pub fn get_film(&self)          -> &Film                 { &self.film }
 }

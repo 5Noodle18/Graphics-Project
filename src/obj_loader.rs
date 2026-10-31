@@ -12,7 +12,7 @@ Essentially, we want to:
 Wavefront provides more values such as ka, ks, and kd for shading but for now the triangles are just fine.
 */
 
-use std::{collections::HashMap, error::Error, fs, iter::Enumerate, path::Path};
+use std::{collections::HashMap, error::Error, fs, path::Path};
 use glam::Vec3;
 use crate::{material::Material, polyMesh::PolyMesh, shape::Transform};
 

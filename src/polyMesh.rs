@@ -10,7 +10,7 @@ use glam::{Vec3};
 use crate::{material::Material, color::Color, shape::{Hit, Shape, Transform}};
 
 //main difference from Hit is that we don't return a material (since that belongs to mesh instead)
-pub struct TriangleHit {
+struct TriangleHit {
     t: f32,
     point: Vec3,
     weighted_normal: Vec3,
@@ -18,7 +18,7 @@ pub struct TriangleHit {
 }
 
 #[derive(Clone, Debug)]
-pub struct Triangle {
+struct Triangle {
     vertex_a: Vec3,         //point
     vertex_b: Vec3,         //point
     vertex_c: Vec3,         //point
@@ -49,7 +49,7 @@ impl Triangle {
         triangle
     }
 
-    pub fn get_ray_intersection_result(&self, ray: crate::ray::Ray, is_smooth: bool) -> Option<TriangleHit> {
+    pub fn get_ray_intersection_result(&self, ray: crate::ray::Ray, is_smooth: bool, render_outline: bool) -> Option<TriangleHit> {
         /*we need to use barycentric coord checking to know if hit occurs. Assumptions are that we have:
         vertices a, b, c, edges ab = (b-a) and ac = (c-a). Triangle travels CCW a-->b-->c.
         Greek notation: alpha is for a, beta is for b, gamma is for c
@@ -109,8 +109,11 @@ impl Triangle {
             }
         }
 
-     let thresh = 0.001;
-     let is_outline = alpha < thresh || beta < thresh || gamma < thresh;
+    let mut is_outline = render_outline;
+    if is_outline {
+        let thresh = 0.001;
+        is_outline = alpha < thresh || beta < thresh || gamma < thresh;
+    }
         //since we're here, might as well check if alpha, beta, or gamma =~ 0.0 <-- means they are an OUTLINE
         Some(TriangleHit {
             t,
@@ -160,7 +163,7 @@ impl Shape for PolyMesh {
             let Some(&normal_c) = self.vertices_normals.get(index_set[2]) else {continue;};
             let triangle = Triangle::with_normals(a, b, c, [normal_a, normal_b, normal_c]);
 
-            if let Some(hit) = triangle.get_ray_intersection_result(ray, true) {
+            if let Some(hit) = triangle.get_ray_intersection_result(ray, true, false) {
                 if hit.t < min_t {
                     min_t = hit.t;
                     min_hit = Some(hit);    //safe bc we're already inside the block
@@ -276,7 +279,7 @@ mod tests {
             Triangle::with_normals(Vec3::ZERO, Vec3::X, Vec3::Y, [Vec3::X, Vec3::Y, Vec3::Z]);
         let ray = Ray::new(Vec3::new(0.25, 0.25, 1.0), -Vec3::Z);
 
-        let hit = triangle.get_ray_intersection_result(ray, true).unwrap();
+        let hit = triangle.get_ray_intersection_result(ray, true, false).unwrap();
 
         assert!((hit.t - 1.0).abs() < 1.0e-6);
         assert!((hit.point - Vec3::new(0.25, 0.25, 0.0)).length() < 1.0e-6);
@@ -289,10 +292,10 @@ mod tests {
         let triangle = Triangle::new(Vec3::ZERO, Vec3::X, Vec3::Y);
 
         assert!(triangle
-            .get_ray_intersection_result(Ray::new(Vec3::new(1.0, 1.0, 1.0), -Vec3::Z), true)
+            .get_ray_intersection_result(Ray::new(Vec3::new(1.0, 1.0, 1.0), -Vec3::Z), true, false)
             .is_none());
         assert!(triangle
-            .get_ray_intersection_result(Ray::new(Vec3::new(0.25, 0.25, -1.0), -Vec3::Z), true)
+            .get_ray_intersection_result(Ray::new(Vec3::new(0.25, 0.25, -1.0), -Vec3::Z), true, false)
             .is_none());
     }
 
