@@ -18,6 +18,14 @@ pub const HEIGHT: u32 = 768;
 pub const PREVIEW_WIDTH: u32 = 320;
 pub const PREVIEW_HEIGHT: u32 = 240;
 
+#[derive(Clone, Copy)]
+pub struct Glow {
+    pub center: Vec3,
+    pub radius: f32,    //how far the halo reaches (bigger than the sun sphere)
+    pub color: Color,
+    pub strength: f32,  //>1.0 saturates the core to pure white
+}
+
 pub struct Scene {
     pub ambient_light: Light,
     pub scene_lights: Vec<Light>,
@@ -26,7 +34,8 @@ pub struct Scene {
     pub cameras: Vec<Camera>,
     pub preview_cam: Camera,
     pub film: Film,
-    pub textures: TextureStore
+    pub textures: TextureStore,
+    pub glows: Vec<Glow>,
 }
 
 impl Scene {
@@ -42,6 +51,7 @@ impl Scene {
             preview_cam,
             film,
             textures: TextureStore::default(),
+            glows: Vec::default(),
         }
     }
 
@@ -56,6 +66,7 @@ impl Scene {
             preview_cam,
             film,
             textures: TextureStore::default(),
+            glows: Vec::default(),
         }
     }
 
@@ -110,6 +121,7 @@ impl Scene {
             preview_cam,
             film,
             textures: TextureStore::default(),
+            glows: Vec::default(),
         }
     }
 
@@ -177,6 +189,7 @@ impl Scene {
             preview_cam,
             film,
             textures: TextureStore::default(),
+            glows: Vec::default(),
         }
     }
 
@@ -231,6 +244,7 @@ impl Scene {
             preview_cam,
             film,
             textures: TextureStore::default(),
+            glows: Vec::default(),
         }
     }
 
@@ -362,6 +376,7 @@ impl Scene {
             preview_cam,
             film,
             textures: TextureStore::default(),
+            glows: Vec::default(),
         }
     }
 
@@ -415,6 +430,7 @@ impl Scene {
             preview_cam,
             film,
             textures: TextureStore::default(),
+            glows: Vec::default(),
         }
     }
 
@@ -497,6 +513,7 @@ impl Scene {
             preview_cam,
             film,
             textures: TextureStore::default(),
+            glows: Vec::default(),
         }
     }
 
@@ -506,20 +523,36 @@ impl Scene {
         //Note: methodology is now (optional)texture --> material --> shape
         let mut textures = TextureStore::default();
         let earth_tex = textures.add(Texture::load(Path::new("textures/earth-map.jpg")).expect("earth-map.jpg"));
+        let sun_tex = textures.add(Texture::load(Path::new("textures/sun-map.jpg")).expect("sun-map.jpg"));
         let earth_mat = Material::with_texture(Color::white(), 1.0, 0.2, 20.0, earth_tex);
-        let star_mat = Material::new(Color::white(), 1.0, 0.1, 5.0);
+        let star_mat = Material::new(Color::white(), 1.0, 0.1, 5.0).emissive();
+        let sun_mat = Material::with_texture(Color::white(), 1.0, 1.0, 1.0, sun_tex).emissive();
 
         //for positions, I imagine a curtain at depth around = n, where stars are randomly populated along the other axis
         let globe = Sphere::new(Vec3::ZERO, 1.5, earth_mat); 
+        let sun = Sphere::new(Vec3::new(5.0, 30.0, -50.0), 8.0, sun_mat);
         let mut rng = rand::rng();
         let mut scene_objects: Vec<Box<dyn Shape>> = Vec::with_capacity(201);
         scene_objects.push(Box::new(globe));
+        scene_objects.push(Box::new(sun));
+
+        //camera 2 stars
         for _ in 0..200 {
             
             let x_offset = rng.random_range(-30.0..=-20.0); //depth
             let y_offset = rng.random_range(-50.0..=26.0);
             let z_offset = rng.random_range(-60.0..=40.0);
-            let radius = rng.random_range(0.1..=0.3);
+            let radius = rng.random_range(0.1..=0.25);
+
+            let curr_star = Sphere::new(Vec3::new(x_offset, y_offset, z_offset), radius, star_mat);
+            scene_objects.push(Box::new(curr_star));
+        }
+        //camera 4 stars
+        for _ in 0..200 {
+            let x_offset = rng.random_range(-50.0..=50.0);
+            let y_offset = rng.random_range(-10.0..=90.0);
+            let z_offset = rng.random_range(-80.0..=-70.0); //depth
+            let radius = rng.random_range(0.1..=0.25);
 
             let curr_star = Sphere::new(Vec3::new(x_offset, y_offset, z_offset), radius, star_mat);
             scene_objects.push(Box::new(curr_star));
@@ -528,7 +561,7 @@ impl Scene {
         // ---- light population ---- //
         let ambient_light = Light::new_global(0.1, Color::white());   //everything gets full ambient lighting
         let scene_lights: Vec<Light> = vec![
-            Light::new(Vec3::new(0.0, 20.0, -50.0), 0.9, Color::white()), //positioned away from stars
+            Light::new(Vec3::new(5.0, 30.0, -50.0), 0.9, Color::white()), //positioned away from stars
         ]; 
 
         // ---- camera population ---- //
@@ -536,13 +569,29 @@ impl Scene {
 
         let cam1 = Camera::new(Vec3::new(-7.0, 4.0, 0.0),Vec3::ZERO, film.aspect(), 60.0, 1.0);
         //original pos = 7, 4, 0 target = 0,0,0, fov = 60
-        let cam2 = Camera::new(Vec3::new(6.0, 3.0, 0.0),Vec3::new(0.0, 0.0, -2.0), film.aspect(), 60.0, 1.0); 
+        let cam2 = Camera::new(Vec3::new(6.0, 3.0, 0.0),Vec3::new(0.0, 0.0, -2.0), film.aspect(), 60.0, 1.0); //render worthy
         let cam3 = Camera::new(Vec3::new(0.0, 2.0, -7.0),Vec3::ZERO, film.aspect(), 60.0, 1.0);
-        let cam4 = Camera::new(Vec3::new(0.0, 2.0, 7.0), Vec3::ZERO, film.aspect(), 60.0, 1.0);
+        //original pos = 0, 2, 7 target = 0,0,0 fov = 60
+        let cam4 = Camera::new(Vec3::new(1.0, -1.5, 6.0), Vec3::new(0.5, 1.0, 0.0), film.aspect(), 50.0, 1.0); //render worthy
         let cameras = vec![cam1, cam2, cam3, cam4];
         
         let preview_cam = cam3;
         preview_cam.set_aspect(4.0 / 3.0);
+
+        let glows = vec![
+            Glow {
+                center: Vec3::new(5.0, 30.0, -50.0),
+                radius: 11.0,
+                color: Color::from_255_to_rgb8(252, 229, 112),
+                strength: 1.0,
+            },
+            Glow {
+                center: Vec3::new(0.5, 0.5, -0.3),
+                radius: 1.2,
+                color: Color::white(),
+                strength: 1.2,
+            }
+        ];
 
         //return
         Scene {
@@ -554,6 +603,7 @@ impl Scene {
             preview_cam,
             film,
             textures,
+            glows
         }
     }
 

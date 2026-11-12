@@ -42,7 +42,7 @@ struct PreviewApp {
 impl PreviewApp {
     fn new(creation_context: &eframe::CreationContext<'_>, scene: Scene) -> Self {
         // The last camera is the default preview camera in the current scene presets.
-        let selected_camera = scene.cameras.len().saturating_sub(3);
+        let selected_camera = scene.cameras.len().saturating_sub(1);
         let film = scene.render_preview(selected_camera);
         let texture = creation_context.egui_ctx.load_texture(
             "scene-preview",

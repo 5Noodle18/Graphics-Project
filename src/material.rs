@@ -15,6 +15,7 @@ pub struct Material {                                  //VALUE RANGE:
     specular: f32,           //glossiness                - [0, 1]
     blinn_phong: f32,        //the intensity of specular - [0, INFINITY] higher the sharper the effect
     texture: Option<TextureId>,
+    emissive: bool,
 }
 
 impl Material {
@@ -25,7 +26,8 @@ impl Material {
             diffuse: diffuse.clamp(0.0, 1.0),
             specular: specular.clamp(0.0, 1.0),
             blinn_phong: shininess,
-            texture: None
+            texture: None,
+            emissive: false,
         }
     }
 
@@ -35,7 +37,8 @@ impl Material {
             diffuse: 1.0,
             specular: 1.0,
             blinn_phong: 0.0,
-            texture: None
+            texture: None,
+            emissive: false,
         }
     }
 
@@ -46,6 +49,7 @@ impl Material {
             specular: specular.clamp(0.0, 1.0),
             blinn_phong: shininess,
             texture: Some(texture_id),
+            emissive: false,
         }
     }
 
@@ -54,6 +58,7 @@ impl Material {
     pub fn get_specular(&self) -> f32 { self.specular }
     pub fn get_phong(&self) -> f32 { self.blinn_phong }
     pub fn get_texture(&self) -> Option<TextureId> { self. texture }
+    pub fn is_emissive(&self) -> bool { self.emissive }
 
     pub fn set_color(&mut self, color: Color) {
         self.base_color = color;
@@ -69,5 +74,9 @@ impl Material {
     }
     pub fn set_texture(&mut self, id: TextureId) {
         self.texture = Some(id);
+    }
+    pub fn emissive(mut self) -> Self { 
+        self.emissive = true; //set flag to true
+        self    //return self to self lol
     }
 }

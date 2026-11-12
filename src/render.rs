@@ -82,6 +82,25 @@ impl<'a> Render<'a> {
                     shaded_color = self.shade_pixel(hit_data, hit_data.mat, uv, &self.scene.scene_lights, self.camera);
                 }
 
+                //4.5 Glow Effect
+                
+                for glow in &self.scene.glows {
+                    let to_center = glow.center - curr_ray.get_origin();
+                    let dir = curr_ray.get_direction().normalize();
+                    let t_closest = to_center.dot(dir);
+                    if t_closest <= 0.0 || t_closest > min_distance { continue; }   //behind camera, or occluded by something nearer
+
+                    let closest = (curr_ray.get_origin() + dir * t_closest - glow.center).length();
+                    let x = closest / glow.radius;
+                    let falloff = (-3.0 * x * x).exp();                              //gaussian falloff
+                    let add = glow.color * (glow.strength * falloff);
+                    shaded_color = Color {
+                        r: (shaded_color.get_r() + add.get_r()).clamp(0.0, 1.0),
+                        g: (shaded_color.get_g() + add.get_g()).clamp(0.0, 1.0),
+                        b: (shaded_color.get_b() + add.get_b()).clamp(0.0, 1.0),
+                        opacity: shaded_color.get_opacity(),
+                    };
+                } 
 
                 //5. Write color back into the pixel it belongs to
                 self.film.set_pixel(x, y, shaded_color);
@@ -117,6 +136,9 @@ impl<'a> Render<'a> {
             None => mat.get_color()
         };
 
+            //EARLY EXIT - don't waste lighting calcs on materials that will always be fully lit
+        if mat.is_emissive() { return base_color; }
+
         let mut color_sum = base_color * self.scene.ambient_light.get_color();  //tint base with ambient - our 'blank' canvas
         let n = hit_data.normal.normalize();         //we can do this out here since hit_data doesn't change
         let eye_dir = (cam.get_position() - hit_data.point).normalize();            //v unit vector
@@ -131,6 +153,9 @@ impl<'a> Render<'a> {
             let distance = shadow.unwrap().1;  //distance to light from point, .1 to retrieve f32 from Option<(Vec3, f32)>
             let mut is_shadowed = false;
             for object in &self.scene.scene_objects {
+                //SKIP objects that are emmissive, they shouldn't block light sources
+                if object.get_mat().is_emissive() { continue; }
+
                 if let Some(hit) = object.get_ray_intersection_result(shadow_ray) {
                     //HIT, means the LoS is obstructed and we shouldn't light,
                     //but check if t is valid in:    epsilon < t < t_light (distance)
