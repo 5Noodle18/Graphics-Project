@@ -9,6 +9,7 @@ const SCENE_COMPARE: usize = 2;
 const SCENE_PYRAMID: usize = 3;
 const SCENE_SUZY: usize = 4;
 const SCENE_VASE: usize = 5;
+const SCENE_EARTH: usize = 6;
 
 pub fn run(scene: Scene) -> eframe::Result<()> {
     let options = eframe::NativeOptions {
@@ -41,7 +42,7 @@ struct PreviewApp {
 impl PreviewApp {
     fn new(creation_context: &eframe::CreationContext<'_>, scene: Scene) -> Self {
         // The last camera is the default preview camera in the current scene presets.
-        let selected_camera = scene.cameras.len().saturating_sub(2);
+        let selected_camera = scene.cameras.len().saturating_sub(3);
         let film = scene.render_preview(selected_camera);
         let texture = creation_context.egui_ctx.load_texture(
             "scene-preview",
@@ -53,7 +54,7 @@ impl PreviewApp {
             scene,
             film,
             texture,
-            selected_scene: SCENE_MAIN,
+            selected_scene: SCENE_EARTH,
             selected_camera,
             selected_object: 0,
             selected_light: 0,
@@ -76,6 +77,7 @@ impl PreviewApp {
                 ui.selectable_value(&mut next_scene, SCENE_PYRAMID, scene_name(SCENE_PYRAMID));
                 ui.selectable_value(&mut next_scene, SCENE_SUZY, scene_name(SCENE_SUZY));
                 ui.selectable_value(&mut next_scene, SCENE_VASE, scene_name(SCENE_VASE));
+                ui.selectable_value(&mut next_scene, SCENE_EARTH, scene_name(SCENE_EARTH));
             });
         if next_scene != self.selected_scene {
             self.selected_scene = next_scene;
@@ -304,7 +306,8 @@ fn scene_name(index: usize) -> &'static str {
         2 => "Comparison Scene",
         3 => "Pyramid Scene",
         4 => "Suzanne Scene",
-        _ => "Vase Scene",
+        5 => "Vase Scene",
+        _ => "Earth Scene",
     }
 }
 
@@ -315,6 +318,7 @@ fn make_scene(index: usize) -> Scene {
         2 => Scene::comparison(),
         3 => Scene::pyramid(),
         4 => Scene::mesh_test(),
-        _ => Scene::mesh_vase(),
+        5 => Scene::mesh_vase(),
+        _ => Scene::earth(),
     }
 }

@@ -17,6 +17,8 @@ pub mod ray;
 pub mod preview;
 pub mod polyMesh;
 pub mod obj_loader;
+pub mod texture_mapper;
+pub mod texture;
 
 fn main() {
     //create the scenes pre-defined in scene.rs if --render flag is provided in terminal
@@ -30,5 +32,5 @@ fn main() {
     }
 
     //render them
-    preview::run(Scene::new_main1()).expect("Failed to open scene preview");
+    preview::run(Scene::earth()).expect("Failed to open scene preview");
 }

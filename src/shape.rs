@@ -4,7 +4,7 @@ Defines a struct Hit as a common return for this common function
 Defines a struct Transform as a common factor for world space, size and orientation
  */
 
-use glam::{Vec3, Quat};
+use glam::{Vec3, Vec2, Quat};
 use crate::{ray::Ray, material::Material};
 
 #[derive(Clone, Copy, Debug)]
@@ -41,4 +41,8 @@ pub trait Shape {
 
     //wrap result in an Option because it could return None, or return Some
     fn get_ray_intersection_result(&self, ray: Ray) -> Option<Hit>;
+
+    fn get_uv(&self, _hit: &Hit) -> Vec2 {
+        Vec2::ZERO //return 0,0 when undefined
+    }
 }

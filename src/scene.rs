@@ -8,8 +8,10 @@ Should hold:
 - list of camera, film pairs
 */
 
+use std::path::Path;
+use rand::prelude::*;
 use glam::Vec3;
-use crate::{camera::Camera, color::Color, film::Film, light::Light, material::Material, obj_loader::ObjLoader, plane::Plane, render::Render, shape::Shape, sphere::Sphere};
+use crate::{camera::Camera, color::Color, film::Film, light::Light, material::Material, obj_loader::ObjLoader, plane::Plane, render::Render, shape::Shape, sphere::Sphere, texture::{Texture, TextureStore}};
 
 pub const WIDTH: u32 = 1024;
 pub const HEIGHT: u32 = 768;
@@ -23,7 +25,8 @@ pub struct Scene {
     pub sky_color: Color,
     pub cameras: Vec<Camera>,
     pub preview_cam: Camera,
-    pub film: Film
+    pub film: Film,
+    pub textures: TextureStore
 }
 
 impl Scene {
@@ -37,7 +40,8 @@ impl Scene {
             sky_color,
             cameras,
             preview_cam,
-            film
+            film,
+            textures: TextureStore::default(),
         }
     }
 
@@ -50,7 +54,8 @@ impl Scene {
             sky_color,
             cameras,
             preview_cam,
-            film
+            film,
+            textures: TextureStore::default(),
         }
     }
 
@@ -103,7 +108,8 @@ impl Scene {
             sky_color: Color::from_255_to_rgb8(171, 218, 235),
             cameras,
             preview_cam,
-            film
+            film,
+            textures: TextureStore::default(),
         }
     }
 
@@ -169,7 +175,8 @@ impl Scene {
             sky_color: Color::from_255_to_rgb8(171, 218, 235),
             cameras,
             preview_cam,
-            film
+            film,
+            textures: TextureStore::default(),
         }
     }
 
@@ -222,7 +229,8 @@ impl Scene {
             sky_color: Color::from_255_to_rgb8(171, 218, 235),
             cameras,
             preview_cam,
-            film
+            film,
+            textures: TextureStore::default(),
         }
     }
 
@@ -353,6 +361,7 @@ impl Scene {
             cameras,
             preview_cam,
             film,
+            textures: TextureStore::default(),
         }
     }
 
@@ -405,6 +414,7 @@ impl Scene {
             cameras,
             preview_cam,
             film,
+            textures: TextureStore::default(),
         }
     }
 
@@ -486,6 +496,64 @@ impl Scene {
             cameras,
             preview_cam,
             film,
+            textures: TextureStore::default(),
+        }
+    }
+
+    pub fn earth() -> Self {
+        
+        // ---- object population ---- //
+        //Note: methodology is now (optional)texture --> material --> shape
+        let mut textures = TextureStore::default();
+        let earth_tex = textures.add(Texture::load(Path::new("textures/earth-map.jpg")).expect("earth-map.jpg"));
+        let earth_mat = Material::with_texture(Color::white(), 1.0, 0.2, 20.0, earth_tex);
+        let star_mat = Material::new(Color::white(), 1.0, 0.1, 5.0);
+
+        //for positions, I imagine a curtain at depth around = n, where stars are randomly populated along the other axis
+        let globe = Sphere::new(Vec3::ZERO, 1.5, earth_mat); 
+        let mut rng = rand::rng();
+        let mut scene_objects: Vec<Box<dyn Shape>> = Vec::with_capacity(201);
+        scene_objects.push(Box::new(globe));
+        for _ in 0..200 {
+            
+            let x_offset = rng.random_range(-30.0..=-20.0); //depth
+            let y_offset = rng.random_range(-50.0..=26.0);
+            let z_offset = rng.random_range(-60.0..=40.0);
+            let radius = rng.random_range(0.1..=0.3);
+
+            let curr_star = Sphere::new(Vec3::new(x_offset, y_offset, z_offset), radius, star_mat);
+            scene_objects.push(Box::new(curr_star));
+        }
+
+        // ---- light population ---- //
+        let ambient_light = Light::new_global(0.1, Color::white());   //everything gets full ambient lighting
+        let scene_lights: Vec<Light> = vec![
+            Light::new(Vec3::new(0.0, 20.0, -50.0), 0.9, Color::white()), //positioned away from stars
+        ]; 
+
+        // ---- camera population ---- //
+        let film = Film::new(WIDTH, HEIGHT); //let's just reuse film
+
+        let cam1 = Camera::new(Vec3::new(-7.0, 4.0, 0.0),Vec3::ZERO, film.aspect(), 60.0, 1.0);
+        //original pos = 7, 4, 0 target = 0,0,0, fov = 60
+        let cam2 = Camera::new(Vec3::new(6.0, 3.0, 0.0),Vec3::new(0.0, 0.0, -2.0), film.aspect(), 60.0, 1.0); 
+        let cam3 = Camera::new(Vec3::new(0.0, 2.0, -7.0),Vec3::ZERO, film.aspect(), 60.0, 1.0);
+        let cam4 = Camera::new(Vec3::new(0.0, 2.0, 7.0), Vec3::ZERO, film.aspect(), 60.0, 1.0);
+        let cameras = vec![cam1, cam2, cam3, cam4];
+        
+        let preview_cam = cam3;
+        preview_cam.set_aspect(4.0 / 3.0);
+
+        //return
+        Scene {
+            ambient_light,
+            scene_lights,
+            scene_objects,
+            sky_color: Color::black(),
+            cameras,
+            preview_cam,
+            film,
+            textures,
         }
     }
 

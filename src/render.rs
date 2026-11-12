@@ -1,5 +1,5 @@
 use crate::{camera::Camera, color::Color, film::Film, light::Light, material::Material, ray::Ray, scene::Scene, shape::{Hit, Shape}};
-use glam::Vec3;
+use glam::{Vec2, Vec3};
 
 /* Goal: Create an image using:
     - 1024x768 film
@@ -77,8 +77,9 @@ impl<'a> Render<'a> {
 
                 //4. Shade (matte- Lambertian)
                 let mut shaded_color = captured_color; //renders default color if no hit
-                if let Some(_shape) = captured_object {
-                    shaded_color = self.shade_pixel(hit_data, hit_data.mat, self.scene.scene_lights.clone(), self.camera);
+                if let Some(shape) = captured_object {
+                    let uv = shape.get_uv(&hit_data);
+                    shaded_color = self.shade_pixel(hit_data, hit_data.mat, uv, &self.scene.scene_lights, self.camera);
                 }
 
 
@@ -96,7 +97,7 @@ impl<'a> Render<'a> {
 
 
     //helper to shade a pixel
-    pub fn shade_pixel(&self, hit_data: Hit, mat: Material, light_rays: Vec<Light>, cam: Camera) -> Color {
+    pub fn shade_pixel(&self, hit_data: Hit, mat: Material, uv: Vec2, light_rays: &Vec<Light>, cam: Camera) -> Color {
         /*            diffuse                                  specular
             L = [kd * l * max(0, n.dot(l.direction))] + [ks * l * max(0, n.dot(h))^p]
             where:
@@ -110,7 +111,12 @@ impl<'a> Render<'a> {
         */
 
         //initializing
-        let base_color = mat.get_color();
+            //base color = texture map OR base color if none
+        let base_color = match mat.get_texture() {
+            Some(id) => self.scene.textures.get(id).sample(uv.x, uv.y),
+            None => mat.get_color()
+        };
+
         let mut color_sum = base_color * self.scene.ambient_light.get_color();  //tint base with ambient - our 'blank' canvas
         let n = hit_data.normal.normalize();         //we can do this out here since hit_data doesn't change
         let eye_dir = (cam.get_position() - hit_data.point).normalize();            //v unit vector
