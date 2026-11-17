@@ -19,6 +19,7 @@ pub mod polyMesh;
 pub mod obj_loader;
 pub mod texture_mapper;
 pub mod texture;
+pub mod ui;
 
 fn main() {
     //create the scenes pre-defined in scene.rs if --render flag is provided in terminal
@@ -31,6 +32,10 @@ fn main() {
         return;
     }
 
-    //render them
-    preview::run(Scene::new_main1()).expect("Failed to open scene preview");
+    //Deprecated, uses old preview.rs.
+    //TODO: Maybe turn into argument command?
+    //preview::run(Scene::new_main1()).expect("Failed to open scene preview");
+
+    //run the UI app
+    ui::run(Scene::new_main1());
 }
