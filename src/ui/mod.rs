@@ -4,6 +4,7 @@ pub mod state;
 pub mod scene_view;
 pub mod object_view;
 pub mod properties_view;
+pub mod camera_controller;
 
 use eframe::egui;
 use crate::scene::Scene;
@@ -64,7 +65,7 @@ impl EditorApp {
                 }
 
                 let mut next_camera = self.state.selected_camera;
-                egui::ComboBox::from_label("Camera")
+                egui::ComboBox::from_label("Snap to camera")
                     .selected_text(format!("Camera {}", next_camera + 1))
                     .show_ui(ui, |ui| {
                         for index in 0..self.state.scene.cameras.len() {
@@ -72,8 +73,7 @@ impl EditorApp {
                         }
                     });
                 if next_camera != self.state.selected_camera {
-                    self.state.selected_camera = next_camera;
-                    self.state.needs_preview_render = true;
+                    self.state.select_camera(next_camera);
                 }
             });
         });

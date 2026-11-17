@@ -108,7 +108,7 @@ impl Scene {
         let cam4 = Camera::new(Vec3::new(-3.0, -2.0, 5.0), Vec3::new(-2.0, -1.0, 1.0), film.aspect(), 90.0, 1.0);
         let cameras = vec![cam1, cam2, cam3, cam4];
         
-        let preview_cam = cam3;
+        let mut preview_cam = cam3;
         preview_cam.set_aspect(4.0 / 3.0);
 
         //return
@@ -176,7 +176,7 @@ impl Scene {
         let cam4 = Camera::new(Vec3::new(-3.0, -1.5, 5.0), Vec3::new(-2.0, -1.0, 1.0), film.aspect(), 70.0, 1.0);
         let cameras = vec![cam1, cam2, cam3, cam4];
         
-        let preview_cam = cam3;
+        let mut preview_cam = cam3;
         preview_cam.set_aspect(4.0 / 3.0);  //aspect of preview: 320x240
 
         //return
@@ -231,7 +231,7 @@ impl Scene {
         let cam4 = Camera::new(Vec3::new(0.0, 2.0, 7.0), Vec3::ZERO, film.aspect(), 60.0, 1.0);
         let cameras = vec![cam1, cam2, cam3, cam4];
         
-        let preview_cam = cam3;
+        let mut preview_cam = cam3;
         preview_cam.set_aspect(4.0 / 3.0);
 
         //return
@@ -575,7 +575,7 @@ impl Scene {
         let cam4 = Camera::new(Vec3::new(1.0, -1.5, 6.0), Vec3::new(0.5, 1.0, 0.0), film.aspect(), 50.0, 1.0); //render worthy
         let cameras = vec![cam1, cam2, cam3, cam4];
         
-        let preview_cam = cam3;
+        let mut preview_cam = cam3;
         preview_cam.set_aspect(4.0 / 3.0);
 
         let glows = vec![
@@ -619,11 +619,15 @@ impl Scene {
 
     pub fn render_preview(&self, camera_index: usize) -> Film {
         let camera = self.cameras.get(camera_index).copied().unwrap_or(self.preview_cam);
-        let preview_film = Film::new(PREVIEW_WIDTH, PREVIEW_HEIGHT);
-        let mut render = Render::new(camera, preview_film, self);
+        self.render_preview_with_camera(camera)
+    }
+
+    pub fn render_preview_with_camera(&self, camera: Camera) -> Film {
+        let film = Film::new(PREVIEW_WIDTH, PREVIEW_HEIGHT);
+        let mut render = Render::new(camera, film, self);
         render.render_to_film();
         render.into_film()
-    }
+}
 
     //getters
     pub fn get_ambient_light(&self) -> Light                 { self.ambient_light }

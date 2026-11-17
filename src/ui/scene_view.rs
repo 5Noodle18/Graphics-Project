@@ -13,7 +13,7 @@ pub struct SceneView {
 
 impl SceneView {
     pub fn new(ctx: &egui::Context, state: &EditorState) -> Self {
-        let film = state.scene.render_preview(state.selected_camera); //renders once and returns the preview film
+        let film = state.scene.render_preview_with_camera(state.editor_camera.camera()); //renders once and returns the preview film
         let texture = ctx.load_texture("scene-view", film_image(&film), TextureOptions::NEAREST);
         Self { film, texture }
     }
@@ -24,7 +24,7 @@ impl SceneView {
             return false;
         }
         state.needs_preview_render = false;
-        self.film = state.scene.render_preview(state.selected_camera);
+        self.film = state.scene.render_preview_with_camera(state.editor_camera.camera());
         self.texture.set(film_image(&self.film), TextureOptions::NEAREST);
         true
     }
@@ -42,9 +42,24 @@ impl SceneView {
 
         let response = ui
             .centered_and_justified(|ui| {
-                ui.add(egui::Image::new((self.texture.id(), display_size)).sense(Sense::click()))
+                ui.add(egui::Image::new((self.texture.id(), display_size)).sense(Sense::click_and_drag()))
             })
             .inner;
+
+        //camera navigation
+        if state.editor_camera.handle_input(ui, &response) {
+            state.needs_preview_render = true;
+        }
+
+        //F = focus the selected object (egui only treats a release without drag as a click, so this doesn't fight orbiting)
+        if response.hovered() && ui.input(|i| i.key_pressed(egui::Key::F)) {
+            if let Some(index) = state.selected_object_index() {
+                let transform = state.scene.scene_objects[index].get_transform();
+                let size = transform.get_scale().max_element();
+                state.editor_camera.focus(transform.get_translation(), (size * 4.0).max(2.0));
+                state.needs_preview_render = true;
+            }
+        }
 
         if response.clicked() {
             if let Some(pos) = response.interact_pointer_pos() {
@@ -58,7 +73,7 @@ impl SceneView {
         let s = (pos.x - image_rect.min.x) / image_rect.width();
         let t = 1.0 - (pos.y - image_rect.min.y) / image_rect.height();
 
-        let ray = state.scene.cameras[state.selected_camera].get_perspective_ray(s, t);
+        let ray = state.editor_camera.camera().get_perspective_ray(s, t); //use the editor cam
 
         let mut nearest: Option<usize> = None;
         let mut nearest_t = f32::INFINITY;

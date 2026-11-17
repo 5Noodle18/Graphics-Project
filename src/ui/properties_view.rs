@@ -180,9 +180,9 @@ impl PropertiesView {
         };
 
         if ui.button("Render!").clicked() {
-            //TODO(partner): this still blocks the UI thread. Replace with the background render thread.
+            //TODO: this still blocks the UI thread. Replace with the background render thread.
             let high_res = Film::new(WIDTH, HEIGHT);
-            let camera = state.scene.cameras[state.selected_camera];
+            let camera = state.editor_camera.camera(); //renders whatever the SceneView is showing
             let mut render = Render::new(camera, high_res, &state.scene);
             render.capture_image(&path);
         }
