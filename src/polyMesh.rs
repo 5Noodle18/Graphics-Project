@@ -4,6 +4,10 @@ Purposely, triangles do not implement Shape - polyMesh struct does. This is done
 NOTE: we should not store triangles themselves (duplicate vertices), we will store a
       list of verticles (mesh points), and each triangle will be built during runtime from a list of indices (mesh triangles)
 This file alone has access to Triangle as only the polyMesh needs to know how intersection works
+
+TRANSFORMS: vertices are stored in the local model space, so the mesh's Transform will place them in the world
+Shape's get_ray...() passes a converted local ray. 
+Triangle intersection logic remains untouched since it doesn't implement Shape.
  */
 
 use glam::{Vec3};
@@ -128,7 +132,7 @@ impl Triangle {
 pub struct PolyMesh {
     transform: Transform,
     material: Material,
-    vertices: Vec<Vec3>, //list of Vec3's representing worldspace           x,y,z
+    vertices: Vec<Vec3>, //list of Vec3's representing LOCAL space           x,y,z
     vertices_normals: Vec<Vec3>, //corresponding list for each vertex's normal
     triangle_indices: Vec<[usize; 3]>, //list of ints representing indices into vertices  i,j,k
 }
@@ -142,11 +146,15 @@ impl Shape for PolyMesh {
         self.material = material;
     }
 
-    fn get_transform(&self) -> Transform {
-        self.transform
+    fn get_transform(&self) -> &Transform {
+        &self.transform
     }
 
-    fn get_ray_intersection_result(&self, ray: crate::ray::Ray) -> Option<Hit> {
+    fn get_transform_mut(&mut self) -> &mut Transform {
+        &mut self.transform
+    }
+
+    fn intersect_local(&self, ray: crate::ray::Ray) -> Option<Hit> {
          /* THE IDEA:
         Build the triangles, while performing a linear search to know which triangle was hit. Return the closest one (smallest t).
          */
@@ -250,11 +258,8 @@ impl PolyMesh {
     }
 
     //getters
-    pub fn get_transform(&self) -> Transform {
-        self.transform
-    }
     pub fn get_point(&self) -> Vec3 {
-        self.transform.translation
+        self.transform.get_translation()
     }
     pub fn get_mat(&self) -> Material {
         self.material
@@ -268,9 +273,24 @@ impl PolyMesh {
 mod tests {
     use super::*;
     use crate::{color::Color, ray::Ray};
+    use glam::Quat;
 
     fn test_material() -> Material {
         Material::new(Color::white(), 1.0, 0.0, 1.0)
+    }
+
+    //single triangle in the z = 0 plane, facing +Z
+    fn single_triangle(transform: Transform) -> PolyMesh {
+        PolyMesh::new_with_triangles(
+            transform,
+            test_material(),
+            vec![
+                Vec3::new(-1.0, -1.0, 0.0),
+                Vec3::new(1.0, -1.0, 0.0),
+                Vec3::new(0.0, 1.0, 0.0),
+            ],
+            vec![[0, 1, 2]],
+        )
     }
 
     #[test]
@@ -332,5 +352,56 @@ mod tests {
 
         assert!((normals[0] - expected).length() < 1.0e-6);
         assert_eq!(normals[2], Vec3::Z);
+    }
+
+    // ---------- transform tests ----------
+
+    //Moving the mesh moves where it can be hit; the hit point comes back in WORLD space.
+    #[test]
+    fn translated_mesh_is_hit_at_its_new_position() {
+        let mesh = single_triangle(Transform::new(Vec3::new(5.0, 0.0, 0.0)));
+
+        let hit = mesh
+            .get_ray_intersection_result(Ray::new(Vec3::new(5.0, 0.0, 1.0), -Vec3::Z))
+            .expect("should hit at the translated position");
+        assert!((hit.t - 1.0).abs() < 1.0e-5);
+        assert!((hit.point - Vec3::new(5.0, 0.0, 0.0)).length() < 1.0e-5);
+
+        //the original location is now empty
+        assert!(mesh
+            .get_ray_intersection_result(Ray::new(Vec3::new(0.0, 0.0, 1.0), -Vec3::Z))
+            .is_none());
+    }
+
+    //Scaling by 2 must NOT change t: the world ray reaches z = 0 after 3 units whether or not we go through local space.
+    #[test]
+    fn scaled_mesh_reports_world_space_t() {
+        let mesh = single_triangle(Transform::with_all_transform(Vec3::ZERO, Vec3::splat(2.0), Quat::IDENTITY));
+
+        let hit = mesh
+            .get_ray_intersection_result(Ray::new(Vec3::new(0.0, 0.0, 3.0), -Vec3::Z))
+            .expect("should hit");
+        assert!((hit.t - 3.0).abs() < 1.0e-5);
+        assert!(hit.point.z.abs() < 1.0e-5);
+
+        //triangle now spans x in [-2, 2] at the base, so this point (outside the unscaled one) is a hit
+        assert!(mesh
+            .get_ray_intersection_result(Ray::new(Vec3::new(1.5, -1.5, 3.0), -Vec3::Z))
+            .is_some());
+    }
+
+    //Rotating 90 degrees about Y turns the +Z-facing normal into +X.
+    #[test]
+    fn rotated_mesh_has_rotated_world_normal() {
+        let mesh = single_triangle(Transform::with_all_transform(
+            Vec3::ZERO,
+            Vec3::ONE,
+            Quat::from_rotation_y(std::f32::consts::FRAC_PI_2),
+        ));
+
+        let hit = mesh
+            .get_ray_intersection_result(Ray::new(Vec3::new(1.0, 0.0, 0.0), -Vec3::X))
+            .expect("rotated triangle faces +X");
+        assert!((hit.normal - Vec3::X).length() < 1.0e-5);
     }
 }

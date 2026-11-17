@@ -42,29 +42,10 @@ impl Ray {
 
     // transform the Ray using a 4x4 matrix
     pub fn transform(&self, matrix: &Mat4) -> Ray {
-        //declare new Vec3 variables to store the transformed origin and direction
-        let mut new_origin: Vec3 = Vec3::new(0.0,0.0,0.0);
-        let mut new_direction: Vec3 = Vec3::new(0.0,0.0,0.0);
-
-        //transform the origin and direction using the matrix
-        //Note: we extend the Ray's Vec3s to Vec4s to apply the 4x4 matrix transformation correctly
-        //      * is overloaded because Mat4 multiplication with Vec4 is defined in glam
-        let transformed_origin: Vec4 = *matrix * self.origin.extend(1.0);  // w = 1 for points
-        let transformed_direction: Vec4 = *matrix * self.direction.extend(0.0);  // w = 0 for directions
-
-        //extract the x, y, z components from the transformed Vec4 and store them in the new Vec3 variables
-        //NOTE: this leaves out the w (transform) component
-        new_origin.x = transformed_origin.x;
-        new_origin.y = transformed_origin.y;
-        new_origin.z = transformed_origin.z;
-
-        new_direction.x = transformed_direction.x;
-        new_direction.y = transformed_direction.y;
-        new_direction.z = transformed_direction.z;
-
+        //Note: we were extending to Vec4 and multiplying, but this is a performance boost
         Ray { //return a new Ray with the new values
-            origin: new_origin,
-            direction: new_direction,
+            origin: matrix.transform_point3(self.origin),
+            direction: matrix.transform_vector3(self.direction),
         }
     }
 }   

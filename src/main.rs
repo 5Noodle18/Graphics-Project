@@ -32,5 +32,5 @@ fn main() {
     }
 
     //render them
-    preview::run(Scene::earth()).expect("Failed to open scene preview");
+    preview::run(Scene::new_main1()).expect("Failed to open scene preview");
 }

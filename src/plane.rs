@@ -1,11 +1,15 @@
-use glam::Vec3;
+/*
+Implements Shape trait. A plane can be defined as 2 axis, with its normal being the 3rd.
+Using Transform from Shape, its point can be transform.translation, and its normal vector be transform.rotation.
+*/
+
+use glam::{Vec3, Quat};
 
 use crate::{color::Color, material::Material, ray::Ray, shape::{Shape, Transform, Hit}};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Plane {
     transform: Transform,
-    normal: Vec3,
     mat: Material,
 }
 
@@ -19,24 +23,29 @@ impl Shape for Plane {
         self.mat = material;
     }
 
-    fn get_transform(&self) -> Transform {
-        self.transform
+    fn get_transform(&self) -> &Transform {
+        &self.transform
     }
 
-    fn get_ray_intersection_result(&self, ray: Ray) -> Option<Hit> {
-        let denom = ray.get_direction().dot(self.normal);
+    fn get_transform_mut(&mut self) -> &mut Transform {
+        &mut self.transform
+    }
+
+    fn intersect_local(&self, ray: Ray) -> Option<Hit> {
+        //since we only pass local rays now, the plane is on x-z axis and normal = +Y
+        let denom = ray.get_direction().y;
 
         if denom.abs() < 1e-6 {
             return None;
         }
 
-        let t = (self.get_transform().translation - ray.get_origin()).dot(self.normal) / denom;
+        let t = -ray.get_origin().y / denom;
 
         if t > 0.0 {
             Some(Hit {
                 t,
                 point: ray.evaluate(t),
-                normal: self.normal,        //since normal is the same anywhere on a plane, this is fine
+                normal: Vec3::Y,       //since normal is the same anywhere on a plane, this is fine
                 mat: self.mat
             })
         } else {
@@ -48,21 +57,19 @@ impl Shape for Plane {
 impl Plane {
 
     pub fn new(point: Vec3, normal: Vec3, mat: Material) -> Self {
-        let normal = normal.normalize();
+        //convert normal to rotation by getting angle between the normal dir and +Y
+        let rotation = Quat::from_rotation_arc(Vec3::Y, normal.normalize());
         Plane {
-            transform: Transform::new(point),
-            normal,
+            transform: Transform::with_all_transform(
+                point,
+                Vec3::ONE,
+                rotation),
             mat
         }
     }
 
     pub fn new_only_color(point: Vec3, normal: Vec3, color: Color) -> Self {
-        let normal = normal.normalize();
-        Plane {
-            transform: Transform::new(point),
-            normal,
-            mat: Material::new(color, 1.0, 1.0, 1.0)
-        }
+        Plane::new(point, normal, Material::new(color, 1.0, 1.0, 1.0))
     }
 
     pub fn new_default() -> Self {
@@ -70,9 +77,7 @@ impl Plane {
     }
 
     //getters
-    pub fn get_transform(&self) -> Transform { self.transform }
-    pub fn get_point(&self) -> Vec3 { self.transform.translation }
-    pub fn get_normal(&self) -> Vec3 { self.normal }
-    pub fn get_mat(&self) -> Material { self.mat }
+    pub fn get_point(&self) -> Vec3 { self.transform.get_translation() }
+    pub fn get_normal(&self) -> Vec3 { self.transform.get_rotation() * Vec3::Y }
     pub fn get_color(&self) -> Color { self.mat.get_color() }
 }

@@ -54,7 +54,7 @@ impl PreviewApp {
             scene,
             film,
             texture,
-            selected_scene: SCENE_EARTH,
+            selected_scene: SCENE_MAIN,
             selected_camera,
             selected_object: 0,
             selected_light: 0,
