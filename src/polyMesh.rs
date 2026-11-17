@@ -175,6 +175,56 @@ impl BvhNode {
             ),
         }
     }
+
+    fn closest_hit(
+        &self,
+        mesh: &PolyMesh,
+        ray: crate::ray::Ray,
+        closest_t: &mut f32,
+        closest_hit: &mut Option<(usize, TriangleHit)>,
+    ) {
+        if self.bounds.entry_distance(ray, 0.0, *closest_t).is_none() {
+            return;
+        }
+
+        match &self.kind {
+            BvhNodeKind::Leaf(triangle_indices) => {
+                for &triangle_index in triangle_indices {
+                    let Some(triangle) = mesh.triangle_at(triangle_index) else {
+                        continue;
+                    };
+                    let Some(hit) = triangle.get_ray_intersection_result(ray, true, false) else {
+                        continue;
+                    };
+                    let replaces_tie = hit.t == *closest_t
+                        && closest_hit
+                            .as_ref()
+                            .is_some_and(|(current_index, _)| triangle_index < *current_index);
+                    if hit.t < *closest_t || replaces_tie {
+                        *closest_t = hit.t;
+                        *closest_hit = Some((triangle_index, hit));
+                    }
+                }
+            }
+            BvhNodeKind::Branch { left, right } => {
+                let left_entry = left.bounds.entry_distance(ray, 0.0, *closest_t);
+                let right_entry = right.bounds.entry_distance(ray, 0.0, *closest_t);
+                match (left_entry, right_entry) {
+                    (Some(left_t), Some(right_t)) if right_t < left_t => {
+                        right.closest_hit(mesh, ray, closest_t, closest_hit);
+                        left.closest_hit(mesh, ray, closest_t, closest_hit);
+                    }
+                    (Some(_), Some(_)) => {
+                        left.closest_hit(mesh, ray, closest_t, closest_hit);
+                        right.closest_hit(mesh, ray, closest_t, closest_hit);
+                    }
+                    (Some(_), None) => left.closest_hit(mesh, ray, closest_t, closest_hit),
+                    (None, Some(_)) => right.closest_hit(mesh, ray, closest_t, closest_hit),
+                    (None, None) => {}
+                }
+            }
+        }
+    }
 }
 
 //main difference from Hit is that we don't return a material (since that belongs to mesh instead)
@@ -299,6 +349,7 @@ pub struct PolyMesh {
     vertices: Vec<Vec3>, //list of Vec3's representing worldspace           x,y,z
     vertices_normals: Vec<Vec3>, //corresponding list for each vertex's normal
     triangle_indices: Vec<[usize; 3]>, //list of ints representing indices into vertices  i,j,k
+    bvh: Option<BvhNode>,
 }
 
 impl Shape for PolyMesh {
@@ -315,36 +366,13 @@ impl Shape for PolyMesh {
     }
 
     fn get_ray_intersection_result(&self, ray: crate::ray::Ray) -> Option<Hit> {
-         /* THE IDEA:
-        Build the triangles, while performing a linear search to know which triangle was hit. Return the closest one (smallest t).
-         */
-        let mut min_hit: Option<TriangleHit> = None; //has to be Option bc could be we miss all triangles
+        let mut min_hit: Option<(usize, TriangleHit)> = None;
         let mut min_t = f32::INFINITY;
-        for index_set in &self.triangle_indices {
-
-            //build triangle per index set
-            let Some(&a) = self.vertices.get(index_set[0]) else {continue;};
-            let Some(&b) = self.vertices.get(index_set[1]) else {continue;};
-            let Some(&c) = self.vertices.get(index_set[2]) else {continue;};
-            let Some(&normal_a) = self.vertices_normals.get(index_set[0]) else {continue;};
-            let Some(&normal_b) = self.vertices_normals.get(index_set[1]) else {continue;};
-            let Some(&normal_c) = self.vertices_normals.get(index_set[2]) else {continue;};
-            let triangle = Triangle::with_normals(a, b, c, [normal_a, normal_b, normal_c]);
-
-            if let Some(hit) = triangle.get_ray_intersection_result(ray, true, false) {
-                if hit.t < min_t {
-                    min_t = hit.t;
-                    min_hit = Some(hit);    //safe bc we're already inside the block
-                }
-            }
+        if let Some(bvh) = &self.bvh {
+            bvh.closest_hit(self, ray, &mut min_t, &mut min_hit);
         }
 
-        if min_hit.is_none() {  //we never hit anything
-            return None;
-        }
-
-        //unwrap the triangleHit from its Option<>
-        let t_hit = min_hit.unwrap();
+        let (_, t_hit) = min_hit?;
 
         //outline checking
         let mut hit_mat = self.get_mat();
@@ -370,28 +398,54 @@ impl PolyMesh {
             vertices: Vec::new(),
             triangle_indices: Vec::new(),
             vertices_normals: Vec::new(),
+            bvh: None,
         }
     }
 
     pub fn new_with_triangles(transform: Transform, material: Material, vertices: Vec<Vec3>, indices: Vec<[usize; 3]>) -> Self {
         let vertices_normals = Self::calculate_vertex_normals(&vertices, &indices);
+        let bvh = BvhNode::build(&vertices, &indices);
         PolyMesh {
             transform,
             material,
             vertices,
             triangle_indices: indices,
             vertices_normals,
+            bvh,
         }
     }
 
     pub fn new_with_normals(transform: Transform, material: Material, vertices: Vec<Vec3>, indices: Vec<[usize; 3]>, vertices_normals: Vec<Vec3>) -> Self {
+        let bvh = BvhNode::build(&vertices, &indices);
         PolyMesh {
             transform,
             material,
             vertices,
             triangle_indices: indices,
             vertices_normals,
+            bvh,
         }
+    }
+
+    fn triangle_at(&self, triangle_index: usize) -> Option<Triangle> {
+        let index_set = self.triangle_indices.get(triangle_index)?;
+        let (&a, &b, &c) = (
+            self.vertices.get(index_set[0])?,
+            self.vertices.get(index_set[1])?,
+            self.vertices.get(index_set[2])?,
+        );
+        let (&normal_a, &normal_b, &normal_c) = (
+            self.vertices_normals.get(index_set[0])?,
+            self.vertices_normals.get(index_set[1])?,
+            self.vertices_normals.get(index_set[2])?,
+        );
+
+        Some(Triangle::with_normals(
+            a,
+            b,
+            c,
+            [normal_a, normal_b, normal_c],
+        ))
     }
 
     pub fn calculate_vertex_normals(vertices: &[Vec3], indices: &[[usize; 3]]) -> Vec<Vec3> {
@@ -582,6 +636,108 @@ mod tests {
 
         assert!((hit.t - 1.0).abs() < 1.0e-6);
         assert!((hit.point.z).abs() < 1.0e-6);
+    }
+
+    #[test]
+    fn mesh_bvh_matches_linear_triangle_scan() {
+        let mut vertices = Vec::new();
+        let mut indices = Vec::new();
+        for triangle in 0..24 {
+            let x = triangle as f32 * 2.0;
+            let start = vertices.len();
+            vertices.extend([
+                Vec3::new(x, 0.0, 0.0),
+                Vec3::new(x + 1.0, 0.0, 0.0),
+                Vec3::new(x, 1.0, 0.0),
+            ]);
+            indices.push([start, start + 1, start + 2]);
+        }
+        let mesh = PolyMesh::new_with_triangles(
+            Transform::new(Vec3::ZERO),
+            test_material(),
+            vertices,
+            indices,
+        );
+
+        let mut rays: Vec<_> = (0..24)
+            .map(|triangle| {
+                Ray::new(
+                    Vec3::new(triangle as f32 * 2.0 + 0.25, 0.25, 2.0),
+                    -Vec3::Z,
+                )
+            })
+            .collect();
+        rays.push(Ray::new(Vec3::new(-5.0, 0.25, 2.0), -Vec3::Z));
+
+        for ray in rays {
+            let accelerated = mesh.get_ray_intersection_result(ray);
+            let linear = linear_mesh_hit(&mesh, ray);
+            match (accelerated, linear) {
+                (Some(accelerated), Some(linear)) => {
+                    assert!((accelerated.t - linear.t).abs() < 1.0e-6);
+                    assert!((accelerated.point - linear.point).length() < 1.0e-6);
+                    assert!((accelerated.normal - linear.weighted_normal).length() < 1.0e-6);
+                }
+                (None, None) => {}
+                _ => panic!("BVH traversal and linear scan disagreed"),
+            }
+        }
+    }
+
+    #[test]
+    fn mesh_bvh_breaks_equal_distance_ties_by_triangle_index() {
+        let mut vertices = Vec::new();
+        let mut normals = Vec::new();
+        let mut indices = Vec::new();
+        let x_positions = [0.0, -8.0, -6.0, -4.0, -2.0, 2.0, 4.0, 6.0, 8.0, 0.0];
+        for (triangle_index, x) in x_positions.into_iter().enumerate() {
+            let start = vertices.len();
+            vertices.extend([
+                Vec3::new(x - 0.5, -0.5, 0.0),
+                Vec3::new(x + 0.5, -0.5, 0.0),
+                Vec3::new(x, 0.5, 0.0),
+            ]);
+            let normal = if triangle_index == 0 {
+                Vec3::X
+            } else if triangle_index == 9 {
+                Vec3::Y
+            } else {
+                Vec3::Z
+            };
+            normals.extend([normal; 3]);
+            indices.push([start, start + 1, start + 2]);
+        }
+        let mesh = PolyMesh::new_with_normals(
+            Transform::new(Vec3::ZERO),
+            test_material(),
+            vertices,
+            indices,
+            normals,
+        );
+
+        let hit = mesh
+            .get_ray_intersection_result(Ray::new(Vec3::Z, -Vec3::Z))
+            .unwrap();
+
+        assert_eq!(hit.normal, Vec3::X);
+    }
+
+    fn linear_mesh_hit(mesh: &PolyMesh, ray: Ray) -> Option<TriangleHit> {
+        let mut closest_t = f32::INFINITY;
+        let mut closest_hit = None;
+        for triangle_index in 0..mesh.triangle_indices.len() {
+            let Some(triangle) = mesh.triangle_at(triangle_index) else {
+                continue;
+            };
+            let Some(hit) = triangle.get_ray_intersection_result(ray, true, false) else {
+                continue;
+            };
+            if hit.t < closest_t {
+                closest_t = hit.t;
+                closest_hit = Some(hit);
+            }
+        }
+        closest_hit
     }
 
     #[test]
