@@ -490,8 +490,13 @@ impl PolyMesh {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{color::Color, ray::Ray};
+    use crate::{color::Color, obj_loader::ObjLoader, ray::Ray};
     use glam::Quat;
+    use std::{
+        hint::black_box,
+        path::Path,
+        time::{Duration, Instant},
+    };
 
     fn test_material() -> Material {
         Material::new(Color::white(), 1.0, 0.0, 1.0)
@@ -754,6 +759,86 @@ mod tests {
             }
         }
         closest_hit
+    }
+
+    #[test]
+    #[ignore = "release-mode performance benchmark"]
+    fn benchmark_vase_bvh_against_linear_scan() {
+        let mesh = ObjLoader::load_model(Path::new("models/vase.obj")).unwrap();
+        let bounds = mesh.bvh.as_ref().unwrap().bounds;
+        let extent = bounds.max - bounds.min;
+        let ray_origin_z = bounds.min.z - extent.z.max(1.0);
+        let mut rays = Vec::with_capacity(256 * 192);
+        for y in 0..192 {
+            let y_fraction = (y as f32 + 0.5) / 192.0;
+            for x in 0..256 {
+                let x_fraction = (x as f32 + 0.5) / 256.0;
+                rays.push(Ray::new(
+                    Vec3::new(
+                        bounds.min.x + x_fraction * extent.x,
+                        bounds.min.y + y_fraction * extent.y,
+                        ray_origin_z,
+                    ),
+                    Vec3::Z,
+                ));
+            }
+        }
+
+        for &ray in rays.iter().take(100) {
+            black_box(mesh.get_ray_intersection_result(black_box(ray)));
+            black_box(linear_mesh_hit(&mesh, black_box(ray)));
+        }
+
+        let mut bvh_best = Duration::MAX;
+        let mut linear_best = Duration::MAX;
+        let mut bvh_checksum = 0.0;
+        let mut linear_checksum = 0.0;
+        for attempt in 0..3 {
+            if attempt % 2 == 0 {
+                let (duration, checksum) = time_ray_queries(&rays, |ray| {
+                    mesh.get_ray_intersection_result(ray).map(|hit| hit.t)
+                });
+                bvh_best = bvh_best.min(duration);
+                bvh_checksum = checksum;
+
+                let (duration, checksum) =
+                    time_ray_queries(&rays, |ray| linear_mesh_hit(&mesh, ray).map(|hit| hit.t));
+                linear_best = linear_best.min(duration);
+                linear_checksum = checksum;
+            } else {
+                let (duration, checksum) =
+                    time_ray_queries(&rays, |ray| linear_mesh_hit(&mesh, ray).map(|hit| hit.t));
+                linear_best = linear_best.min(duration);
+                linear_checksum = checksum;
+
+                let (duration, checksum) = time_ray_queries(&rays, |ray| {
+                    mesh.get_ray_intersection_result(ray).map(|hit| hit.t)
+                });
+                bvh_best = bvh_best.min(duration);
+                bvh_checksum = checksum;
+            }
+        }
+
+        assert!((bvh_checksum - linear_checksum).abs() < 1.0e-3);
+        println!(
+            "vase: {} triangles, {} rays, linear {:?}, BVH {:?}, {:.1}x speedup",
+            mesh.triangle_indices.len(),
+            rays.len(),
+            linear_best,
+            bvh_best,
+            linear_best.as_secs_f64() / bvh_best.as_secs_f64(),
+        );
+    }
+
+    fn time_ray_queries(
+        rays: &[Ray],
+        mut query: impl FnMut(Ray) -> Option<f32>,
+    ) -> (Duration, f64) {
+        let start = Instant::now();
+        let checksum = rays.iter().fold(0.0_f64, |sum, &ray| {
+            sum + black_box(query(black_box(ray))).unwrap_or_default() as f64
+        });
+        (start.elapsed(), black_box(checksum))
     }
 
     #[test]
