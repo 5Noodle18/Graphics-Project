@@ -63,6 +63,120 @@ impl Aabb {
     }
 }
 
+const BVH_LEAF_SIZE: usize = 8;
+const BVH_MAX_DEPTH: usize = 32;
+
+#[derive(Clone, Copy, Debug)]
+struct BvhPrimitive {
+    triangle_index: usize,
+    bounds: Aabb,
+    centroid: Vec3,
+}
+
+#[derive(Clone, Debug)]
+enum BvhNodeKind {
+    Leaf(Vec<usize>),
+    Branch {
+        left: Box<BvhNode>,
+        right: Box<BvhNode>,
+    },
+}
+
+#[derive(Clone, Debug)]
+struct BvhNode {
+    bounds: Aabb,
+    kind: BvhNodeKind,
+}
+
+impl BvhNode {
+    fn build(vertices: &[Vec3], triangle_indices: &[[usize; 3]]) -> Option<Self> {
+        let mut primitives: Vec<_> = triangle_indices
+            .iter()
+            .enumerate()
+            .filter_map(|(triangle_index, indices)| {
+                let (&a, &b, &c) = (
+                    vertices.get(indices[0])?,
+                    vertices.get(indices[1])?,
+                    vertices.get(indices[2])?,
+                );
+                Some(BvhPrimitive {
+                    triangle_index,
+                    bounds: Aabb::from_triangle(a, b, c),
+                    centroid: (a + b + c) / 3.0,
+                })
+            })
+            .collect();
+
+        if primitives.is_empty() {
+            None
+        } else {
+            Some(Self::build_recursive(&mut primitives, 0))
+        }
+    }
+
+    fn build_recursive(primitives: &mut [BvhPrimitive], depth: usize) -> Self {
+        let bounds = primitives[1..]
+            .iter()
+            .fold(primitives[0].bounds, |bounds, primitive| {
+                bounds.union(primitive.bounds)
+            });
+
+        if primitives.len() <= BVH_LEAF_SIZE || depth >= BVH_MAX_DEPTH {
+            return Self::leaf(bounds, primitives);
+        }
+
+        let first_centroid = primitives[0].centroid;
+        let centroid_bounds = primitives[1..].iter().fold(
+            Aabb {
+                min: first_centroid,
+                max: first_centroid,
+            },
+            |bounds, primitive| Aabb {
+                min: bounds.min.min(primitive.centroid),
+                max: bounds.max.max(primitive.centroid),
+            },
+        );
+        let extent = centroid_bounds.max - centroid_bounds.min;
+        let split_axis = if extent.x >= extent.y && extent.x >= extent.z {
+            0
+        } else if extent.y >= extent.z {
+            1
+        } else {
+            2
+        };
+
+        if extent[split_axis] <= f32::EPSILON {
+            return Self::leaf(bounds, primitives);
+        }
+
+        primitives.sort_unstable_by(|a, b| {
+            a.centroid[split_axis].total_cmp(&b.centroid[split_axis])
+        });
+        let middle = primitives.len() / 2;
+        let (left, right) = primitives.split_at_mut(middle);
+
+        Self {
+            bounds,
+            kind: BvhNodeKind::Branch {
+                left: Box::new(Self::build_recursive(left, depth + 1)),
+                right: Box::new(Self::build_recursive(right, depth + 1)),
+            },
+        }
+    }
+
+    fn leaf(bounds: Aabb, primitives: &[BvhPrimitive]) -> Self {
+        Self {
+            bounds,
+            kind: BvhNodeKind::Leaf(
+                primitives
+                    .iter()
+                    .map(|primitive| primitive.triangle_index)
+                    .collect(),
+            ),
+        }
+    }
+}
+
 //main difference from Hit is that we don't return a material (since that belongs to mesh instead)
 struct TriangleHit {
     t: f32,
@@ -371,6 +485,54 @@ mod tests {
             bounds.entry_distance(Ray::new(Vec3::ZERO, Vec3::X), 0.0, f32::INFINITY),
             Some(0.0)
         );
+    }
+
+    #[test]
+    fn bvh_partitions_all_triangles_into_small_leaves() {
+        let mut vertices = Vec::new();
+        let mut indices = Vec::new();
+        for triangle in 0..19 {
+            let x = triangle as f32 * 2.0;
+            let start = vertices.len();
+            vertices.extend([
+                Vec3::new(x, 0.0, 0.0),
+                Vec3::new(x + 1.0, 0.0, 0.0),
+                Vec3::new(x, 1.0, 0.0),
+            ]);
+            indices.push([start, start + 1, start + 2]);
+        }
+
+        let bvh = BvhNode::build(&vertices, &indices).unwrap();
+        let mut leaves = Vec::new();
+        collect_bvh_leaves(&bvh, &mut leaves);
+
+        let mut stored_indices: Vec<_> = leaves.iter().flat_map(|leaf| leaf.iter().copied()).collect();
+        stored_indices.sort_unstable();
+        assert_eq!(stored_indices, (0..indices.len()).collect::<Vec<_>>());
+        assert!(leaves.iter().all(|leaf| leaf.len() <= BVH_LEAF_SIZE));
+    }
+
+    #[test]
+    fn bvh_ignores_triangles_with_invalid_vertex_indices() {
+        let vertices = [Vec3::ZERO, Vec3::X, Vec3::Y];
+        let indices = [[0, 1, 2], [0, 1, 99]];
+
+        let bvh = BvhNode::build(&vertices, &indices).unwrap();
+
+        match bvh.kind {
+            BvhNodeKind::Leaf(triangle_indices) => assert_eq!(triangle_indices, vec![0]),
+            BvhNodeKind::Branch { .. } => panic!("one triangle should produce a leaf"),
+        }
+    }
+
+    fn collect_bvh_leaves<'a>(node: &'a BvhNode, leaves: &mut Vec<&'a Vec<usize>>) {
+        match &node.kind {
+            BvhNodeKind::Leaf(triangle_indices) => leaves.push(triangle_indices),
+            BvhNodeKind::Branch { left, right } => {
+                collect_bvh_leaves(left, leaves);
+                collect_bvh_leaves(right, leaves);
+            }
+        }
     }
 
     #[test]
