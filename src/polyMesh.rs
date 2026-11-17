@@ -13,6 +13,60 @@ Triangle intersection logic remains untouched since it doesn't implement Shape.
 use glam::{Vec3};
 use crate::{material::Material, color::Color, shape::{Hit, Shape, Transform}};
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Aabb {
+    min: Vec3,
+    max: Vec3,
+}
+
+impl Aabb {
+    fn from_triangle(a: Vec3, b: Vec3, c: Vec3) -> Self {
+        Self {
+            min: a.min(b).min(c),
+            max: a.max(b).max(c),
+        }
+    }
+
+    fn union(self, other: Self) -> Self {
+        Self {
+            min: self.min.min(other.min),
+            max: self.max.max(other.max),
+        }
+    }
+
+    /// Returns the ray's entry distance when the ray overlaps this box.
+    fn entry_distance(&self, ray: crate::ray::Ray, t_min: f32, t_max: f32) -> Option<f32> {
+        let origin = ray.get_origin();
+        let direction = ray.get_direction();
+        let mut enter = t_min;
+        let mut exit = t_max;
+
+        for axis in 0..3 {
+            if direction[axis].abs() <= f32::EPSILON {
+                if origin[axis] < self.min[axis] || origin[axis] > self.max[axis] {
+                    return None;
+                }
+                continue;
+            }
+
+            let inverse_direction = direction[axis].recip();
+            let mut near = (self.min[axis] - origin[axis]) * inverse_direction;
+            let mut far = (self.max[axis] - origin[axis]) * inverse_direction;
+            if near > far {
+                std::mem::swap(&mut near, &mut far);
+            }
+
+            enter = enter.max(near);
+            exit = exit.min(far);
+            if exit < enter {
+                return None;
+            }
+        }
+
+        Some(enter)
+    }
+}
+
 //main difference from Hit is that we don't return a material (since that belongs to mesh instead)
 struct TriangleHit {
     t: f32,
@@ -291,6 +345,52 @@ mod tests {
             ],
             vec![[0, 1, 2]],
         )
+    }
+
+    #[test]
+    fn aabb_combines_triangle_bounds() {
+        let first = Aabb::from_triangle(Vec3::ZERO, Vec3::X, Vec3::Y);
+        let second = Aabb::from_triangle(-Vec3::X, Vec3::Z, Vec3::new(2.0, 3.0, 4.0));
+
+        let bounds = first.union(second);
+
+        assert_eq!(bounds.min, Vec3::new(-1.0, 0.0, 0.0));
+        assert_eq!(bounds.max, Vec3::new(2.0, 3.0, 4.0));
+    }
+
+    #[test]
+    fn aabb_reports_entry_distance_and_rejects_misses() {
+        let bounds = Aabb {
+            min: Vec3::splat(-1.0),
+            max: Vec3::splat(1.0),
+        };
+
+        let hit = bounds.entry_distance(
+            Ray::new(Vec3::new(0.0, 0.0, -3.0), Vec3::Z),
+            0.0,
+            f32::INFINITY,
+        );
+        assert_eq!(hit, Some(2.0));
+
+        let parallel_miss = bounds.entry_distance(
+            Ray::new(Vec3::new(2.0, 0.0, -3.0), Vec3::Z),
+            0.0,
+            f32::INFINITY,
+        );
+        assert_eq!(parallel_miss, None);
+    }
+
+    #[test]
+    fn aabb_accepts_rays_that_start_inside() {
+        let bounds = Aabb {
+            min: Vec3::splat(-1.0),
+            max: Vec3::splat(1.0),
+        };
+
+        assert_eq!(
+            bounds.entry_distance(Ray::new(Vec3::ZERO, Vec3::X), 0.0, f32::INFINITY),
+            Some(0.0)
+        );
     }
 
     #[test]
