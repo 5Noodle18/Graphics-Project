@@ -80,7 +80,12 @@ impl Camera {
     //  v = local up                     = w * u
     pub fn calculate_basis(eye: Vec3, target: Vec3, world_up: Vec3) -> [Vec3; 3] {
         let w = (eye - target).normalize();
-        let u = world_up.cross(w).normalize();
+        //mut u because we could potentially divide by zero here when normalizing
+        let mut u = world_up.cross(w);
+        if u.length_squared() < 1e-8 {
+            u = Vec3::Z.cross(w); //use Z instead
+        }
+        let u = u.normalize();
         let v = w.cross(u);
         [u, v , w]
     }
@@ -147,8 +152,11 @@ impl Camera {
         self.basis
     }
 
-    pub fn set_aspect(mut self, new_aspect: f32) {
+    pub fn set_aspect(&mut self, new_aspect: f32) {
         self.aspect_ratio = new_aspect;
+        self.width = new_aspect * self.height;
+        let [u, v, _w] = self.basis;
+        self.lower_left = self.center - (self.width / 2.0) * u - (self.height / 2.0) * v;
     }
 }
 
