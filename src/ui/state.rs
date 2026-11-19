@@ -97,7 +97,7 @@ impl EditorState {
             .scene_catalog
             .get(self.selected_scene)
             .map(|entry| entry.path.clone());
-        match SceneCatalog::discover_default() {
+        match SceneCatalog::discover_library() {
             Ok(mut entries) => {
                 if let Some(current_path) = &current_path {
                     if !entries.iter().any(|entry| &entry.path == current_path) {

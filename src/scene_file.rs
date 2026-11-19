@@ -556,7 +556,7 @@ impl SceneFile {
                 source: MeshSourceFile::External { path },
             } = &mut object.geometry
             {
-                *path = copy_packaged_asset(path, scene_directory, "models", &object.id)?;
+                *path = copy_packaged_mesh(path, scene_directory, &object.id)?;
             }
         }
         Ok(())
@@ -799,6 +799,169 @@ fn copy_packaged_asset(
     Ok(relative)
 }
 
+fn copy_packaged_mesh(
+    path: &Path,
+    scene_directory: &Path,
+    owner_id: &str,
+) -> Result<PathBuf, SceneFileError> {
+    let source = absolute_source_path(path)?;
+    let source_bytes = read_required_asset(&source)?;
+    let source_text = String::from_utf8(source_bytes.clone()).map_err(|error| {
+        SceneFileError::Invalid(format!(
+            "OBJ asset '{}' is not UTF-8 text: {error}",
+            source.display()
+        ))
+    })?;
+    let filename = source.file_name().ok_or_else(|| {
+        SceneFileError::Invalid(format!("asset path '{}' has no file name", source.display()))
+    })?;
+    let package_directory = PathBuf::from("assets").join("models").join(format!(
+        "{}-{:016x}",
+        sanitize_filename_component(owner_id),
+        fnv1a64(&source_bytes)
+    ));
+    let destination_directory = scene_directory.join(&package_directory);
+    fs::create_dir_all(&destination_directory)?;
+
+    let source_parent = source.parent().unwrap_or_else(|| Path::new("."));
+    let mut rewritten_obj = String::with_capacity(source_text.len());
+    for line in source_text.lines() {
+        let trimmed = line.trim_start();
+        if let Some(references) = trimmed.strip_prefix("mtllib ") {
+            let mut packaged_names = Vec::new();
+            for reference in resolve_reference_list(source_parent, references) {
+                let source_mtl = source_parent.join(&reference);
+                packaged_names.push(package_mtl(&source_mtl, &destination_directory)?);
+            }
+            rewritten_obj.push_str("mtllib ");
+            rewritten_obj.push_str(&packaged_names.join(" "));
+        } else {
+            rewritten_obj.push_str(line);
+        }
+        rewritten_obj.push('\n');
+    }
+
+    let destination = destination_directory.join(filename);
+    write_if_changed(&destination, rewritten_obj.as_bytes())?;
+    Ok(package_directory.join(filename))
+}
+
+fn package_mtl(source: &Path, destination_directory: &Path) -> Result<String, SceneFileError> {
+    let source_bytes = read_required_asset(source)?;
+    let source_text = String::from_utf8(source_bytes.clone()).map_err(|error| {
+        SceneFileError::Invalid(format!(
+            "MTL asset '{}' is not UTF-8 text: {error}",
+            source.display()
+        ))
+    })?;
+    let filename = source.file_name().ok_or_else(|| {
+        SceneFileError::Invalid(format!("asset path '{}' has no file name", source.display()))
+    })?;
+    let packaged_name = format!(
+        "mtl-{:016x}-{}",
+        fnv1a64(&source_bytes),
+        filename.to_string_lossy()
+    );
+    let source_parent = source.parent().unwrap_or_else(|| Path::new("."));
+    let texture_directory = destination_directory.join("textures");
+    let mut rewritten_mtl = String::with_capacity(source_text.len());
+
+    for line in source_text.lines() {
+        let trimmed = line.trim_start();
+        let keyword = trimmed.split_whitespace().next().unwrap_or_default();
+        if is_mtl_texture_keyword(keyword) {
+            let reference = trimmed
+                .split_whitespace()
+                .last()
+                .ok_or_else(|| SceneFileError::Invalid(format!("empty {keyword} entry")))?;
+            let source_texture = source_parent.join(reference.trim_matches('"'));
+            let texture_bytes = read_required_asset(&source_texture)?;
+            let texture_name = source_texture.file_name().ok_or_else(|| {
+                SceneFileError::Invalid(format!(
+                    "texture path '{}' has no file name",
+                    source_texture.display()
+                ))
+            })?;
+            let packaged_texture = format!(
+                "{:016x}-{}",
+                fnv1a64(&texture_bytes),
+                texture_name.to_string_lossy()
+            );
+            fs::create_dir_all(&texture_directory)?;
+            write_if_changed(&texture_directory.join(&packaged_texture), &texture_bytes)?;
+
+            let prefix_length = line.rfind(reference).unwrap_or(line.len());
+            rewritten_mtl.push_str(&line[..prefix_length]);
+            rewritten_mtl.push_str("textures/");
+            rewritten_mtl.push_str(&packaged_texture);
+            rewritten_mtl.push_str(&line[prefix_length.saturating_add(reference.len())..]);
+        } else {
+            rewritten_mtl.push_str(line);
+        }
+        rewritten_mtl.push('\n');
+    }
+
+    write_if_changed(
+        &destination_directory.join(&packaged_name),
+        rewritten_mtl.as_bytes(),
+    )?;
+    Ok(packaged_name)
+}
+
+fn resolve_reference_list(source_directory: &Path, references: &str) -> Vec<String> {
+    let references = references.trim();
+    if source_directory.join(references.trim_matches('"')).is_file() {
+        vec![references.trim_matches('"').to_string()]
+    } else {
+        references
+            .split_whitespace()
+            .map(|reference| reference.trim_matches('"').to_string())
+            .collect()
+    }
+}
+
+fn is_mtl_texture_keyword(keyword: &str) -> bool {
+    matches!(
+        keyword.to_ascii_lowercase().as_str(),
+        "map_ka"
+            | "map_kd"
+            | "map_ks"
+            | "map_ke"
+            | "map_ns"
+            | "map_d"
+            | "map_bump"
+            | "bump"
+            | "disp"
+            | "decal"
+            | "refl"
+    )
+}
+
+fn absolute_source_path(path: &Path) -> Result<PathBuf, SceneFileError> {
+    if path.is_absolute() {
+        Ok(path.to_path_buf())
+    } else {
+        Ok(std::env::current_dir()?.join(path))
+    }
+}
+
+fn read_required_asset(path: &Path) -> Result<Vec<u8>, SceneFileError> {
+    fs::read(path).map_err(|error| SceneFileError::Asset {
+        path: path.to_path_buf(),
+        message: error.to_string(),
+    })
+}
+
+fn write_if_changed(path: &Path, bytes: &[u8]) -> Result<(), SceneFileError> {
+    if fs::read(path).ok().as_deref() != Some(bytes) {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::write(path, bytes)?;
+    }
+    Ok(())
+}
+
 fn fnv1a64(bytes: &[u8]) -> u64 {
     let mut hash = 0xcbf29ce484222325_u64;
     for byte in bytes {
@@ -1033,7 +1196,7 @@ mod tests {
         let directory = tempdir().unwrap();
         let package_directory = directory.path().join("original-package");
         let path = package_directory.join("portable.scene.json");
-        let scene = Scene::mesh_test();
+        let scene = Scene::mesh_vase();
         SceneSaver::save(&scene, "External", &path).unwrap();
 
         let file = SceneLoader::read_file(&path).unwrap();
@@ -1046,10 +1209,83 @@ mod tests {
         assert!(mesh_path.is_relative());
         assert!(mesh_path.starts_with("assets/models"));
         assert!(package_directory.join(mesh_path).is_file());
+        let mesh_directory = package_directory
+            .join(mesh_path)
+            .parent()
+            .unwrap()
+            .to_path_buf();
+        assert!(fs::read_dir(mesh_directory)
+            .unwrap()
+            .filter_map(Result::ok)
+            .any(|entry| entry.path().extension().is_some_and(|extension| extension == "mtl")));
 
         let moved_directory = directory.path().join("moved-package");
         fs::rename(package_directory, &moved_directory).unwrap();
         let loaded = SceneLoader::load(moved_directory.join("portable.scene.json")).unwrap();
         assert!(loaded.scene_objects[0].as_any().is::<PolyMesh>());
+    }
+
+    #[test]
+    fn save_fails_when_an_obj_material_library_is_missing() {
+        let directory = tempdir().unwrap();
+        let obj = directory.path().join("missing-sidecar.obj");
+        fs::write(
+            &obj,
+            "mtllib missing.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n",
+        )
+        .unwrap();
+        let scene = scene_from_obj(&obj);
+
+        let error = SceneSaver::save(
+            &scene,
+            "Missing sidecar",
+            directory.path().join("package/scene.scene.json"),
+        )
+        .err()
+        .expect("save should reject a missing MTL");
+        assert!(error.to_string().contains("missing.mtl"));
+    }
+
+    #[test]
+    fn save_fails_when_an_mtl_texture_is_missing() {
+        let directory = tempdir().unwrap();
+        let obj = directory.path().join("missing-texture.obj");
+        let mtl = directory.path().join("material.mtl");
+        fs::write(
+            &obj,
+            "mtllib material.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n",
+        )
+        .unwrap();
+        fs::write(&mtl, "newmtl Material\nmap_Kd missing.png\n").unwrap();
+        let scene = scene_from_obj(&obj);
+
+        let error = SceneSaver::save(
+            &scene,
+            "Missing texture",
+            directory.path().join("package/scene.scene.json"),
+        )
+        .err()
+        .expect("save should reject a missing texture");
+        assert!(error.to_string().contains("missing.png"));
+    }
+
+    fn scene_from_obj(path: &Path) -> Scene {
+        let mesh = ObjLoader::load_model(path).unwrap();
+        let film = Film::new(16, 9);
+        let camera = Camera::new(
+            Vec3::new(0.0, 0.0, 5.0),
+            Vec3::ZERO,
+            film.aspect(),
+            60.0,
+            1.0,
+        );
+        Scene::new_no_ambient(
+            vec![],
+            vec![Box::new(mesh)],
+            Color::black(),
+            vec![camera],
+            camera,
+            film,
+        )
     }
 }

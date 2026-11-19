@@ -102,6 +102,10 @@ impl SceneCatalog {
         Self::discover_in(default_scene_directory())
     }
 
+    pub fn discover_library() -> Result<Vec<SceneEntry>, SceneFileError> {
+        Self::discover_in(scene_library_directory())
+    }
+
     pub fn discover_in(directory: impl AsRef<Path>) -> Result<Vec<SceneEntry>, SceneFileError> {
         let directory = directory.as_ref();
         fs::create_dir_all(directory)?;
@@ -138,7 +142,7 @@ impl SceneCatalog {
     pub fn load_initial(
         preferred_name: &str,
     ) -> Result<(Scene, Vec<SceneEntry>, usize), SceneFileError> {
-        let entries = Self::discover_default()?;
+        let entries = Self::discover_library()?;
         if entries.is_empty() {
             return Err(SceneFileError::Invalid(format!(
                 "no valid .scene.json files were found in '{}'",
@@ -192,7 +196,11 @@ impl SceneCatalog {
 }
 
 pub fn default_scene_directory() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("scenes/default")
+    scene_library_directory().join("default")
+}
+
+pub fn scene_library_directory() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("scenes")
 }
 
 fn default_rank(path: &Path) -> Option<usize> {
@@ -297,7 +305,14 @@ mod tests {
                 } = &object.geometry
                 {
                     assert!(asset.starts_with("assets/models"));
-                    assert!(default_scene_directory().join(asset).is_file());
+                    let obj_path = default_scene_directory().join(asset);
+                    assert!(obj_path.is_file());
+                    let obj_text = fs::read_to_string(&obj_path).unwrap();
+                    for line in obj_text.lines() {
+                        if let Some(mtl) = line.trim_start().strip_prefix("mtllib ") {
+                            assert!(obj_path.parent().unwrap().join(mtl.trim()).is_file());
+                        }
+                    }
                 }
             }
         }

@@ -1,6 +1,6 @@
 # Blender 5.1.0
 # www.blender.org
-mtllib table.mtl
+mtllib mtl-6122f05db9bd8cdb-table.mtl
 o Cube.002
 v -0.934408 0.914234 0.691549
 v -0.934408 -0.109712 0.691549

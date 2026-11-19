@@ -1,6 +1,6 @@
 # Blender 5.1.0
 # www.blender.org
-mtllib vase.mtl
+mtllib mtl-c4bb617b5e1c9a01-vase.mtl
 o Vase
 v 0.003468 1.030310 -0.002591
 v -0.424181 1.030310 -0.002591

@@ -249,7 +249,7 @@ impl PropertiesView {
                 if package_name.is_empty() {
                     state.scene_file_status = Some("Enter a scene file name.".to_string());
                 } else {
-                    let path = std::path::Path::new("scenes/default")
+                    let path = std::path::Path::new("scenes")
                         .join(&package_name)
                         .join(format!("{package_name}.scene.json"));
                     let result = SceneSaver::save(&state.scene, package_name.clone(), &path)

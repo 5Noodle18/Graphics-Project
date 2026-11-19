@@ -1,6 +1,6 @@
 # Blender 5.1.0
 # www.blender.org
-mtllib corner_backdrop.mtl
+mtllib mtl-c4bb617b5e1c9a01-corner_backdrop.mtl
 o Plane
 v -3.683739 -0.121357 2.000823
 v 3.690675 -0.121357 2.000823
