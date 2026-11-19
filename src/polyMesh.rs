@@ -369,7 +369,11 @@ impl Shape for PolyMesh {
         &self.transform
     }
 
-    fn get_ray_intersection_result(&self, ray: crate::ray::Ray) -> Option<Hit> {
+    fn get_transform_mut(&mut self) -> &mut Transform {
+        &mut self.transform
+    }
+
+    fn intersect_local(&self, ray: crate::ray::Ray) -> Option<Hit> {
         let mut min_hit: Option<(usize, TriangleHit)> = None;
         let mut min_t = f32::INFINITY;
         if let Some(bvh) = &self.bvh {
