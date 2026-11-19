@@ -1,36 +1,23 @@
 //Shared state every view reads and writes. Views never talk to each other directly - they go through this.
 
-use glam::Vec3;
-use crate::scene::Scene;
 use super::camera_controller::CameraController;
+use crate::{scene::Scene, scene_catalog::SceneCatalog};
 
-pub const SCENE_COUNT: usize = 7;
-pub const SCENE_EARTH: usize = 6;
+pub use crate::scene_catalog::{SCENE_COUNT, SCENE_EARTH};
 
 //indexes
 pub fn scene_name(index: usize) -> &'static str {
-    match index {
-        0 => "Main Scene",
-        1 => "Corner Scene",
-        2 => "Comparison Scene",
-        3 => "Pyramid Scene",
-        4 => "Suzanne Scene",
-        5 => "Vase Scene",
-        _ => "Earth Scene",
-    }
+    SceneCatalog::name(index)
 }
 
-//returns a pre-built Scene 
+//returns a pre-built Scene
 pub fn make_scene(index: usize) -> Scene {
-    match index {
-        0 => Scene::new_main1(),
-        1 => Scene::corner(Some(Vec3::new(-7.0, -2.0, -4.0))),
-        2 => Scene::comparison(),
-        3 => Scene::pyramid(),
-        4 => Scene::mesh_test(),
-        5 => Scene::mesh_vase(),
-        _ => Scene::earth(),
-    }
+    SceneCatalog::load(index).unwrap_or_else(|error| {
+        panic!(
+            "failed to load default scene '{}': {error}",
+            SceneCatalog::name(index)
+        )
+    })
 }
 
 //struct to keep track of selections in editor

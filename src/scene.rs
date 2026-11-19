@@ -531,7 +531,9 @@ impl Scene {
         //for positions, I imagine a curtain at depth around = n, where stars are randomly populated along the other axis
         let globe = Sphere::new(Vec3::ZERO, 1.5, earth_mat); 
         let sun = Sphere::new(Vec3::new(5.0, 30.0, -50.0), 8.0, sun_mat);
-        let mut rng = rand::rng();
+        // Keep the built-in preset reproducible so its checked-in scene file can
+        // be regenerated without producing unrelated diffs.
+        let mut rng = StdRng::seed_from_u64(0xEA47_5CE1);
         let mut scene_objects: Vec<Box<dyn Shape>> = Vec::with_capacity(201);
         scene_objects.push(Box::new(globe));
         scene_objects.push(Box::new(sun));
