@@ -148,7 +148,9 @@ impl ObjLoader {
         }
 
         //we need to wrap with Ok(...) to let Rust know the read was succesful
-        Ok(PolyMesh::new_with_normals(transform, material, mesh_vertices, indices, mesh_normals))
+        let mut mesh = PolyMesh::new_with_normals(transform, material, mesh_vertices, indices, mesh_normals);
+        mesh.set_source_path(path.to_path_buf());
+        Ok(mesh)
     }
 
     //parses one face entry: "v", "v/vt", "v//vn", or "v/vt/vn"

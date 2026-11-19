@@ -2,7 +2,7 @@
 // The KEY IDEA is to load it into memory ONCE and provide a layer of abstraction (ID)
 // so other things can POINT to it
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use image::RgbImage;
 use crate::color::Color;
 
@@ -11,15 +11,21 @@ pub struct TextureId(usize);    //basically an enum to represent an integer only
 
 //basically, a texture is the image itself
 pub struct Texture { 
-    img: RgbImage 
+    img: RgbImage,
+    source_path: Option<PathBuf>,
 }
 
 impl Texture {
     //this gets called only ONCE
     pub fn load(path: &Path) -> Result<Self, image::ImageError> {
         Ok(Texture { 
-            img: image::open(path)?.to_rgb8() 
+            img: image::open(path)?.to_rgb8(),
+            source_path: Some(path.to_path_buf()),
         })
+    }
+
+    pub fn get_source_path(&self) -> Option<&Path> {
+        self.source_path.as_deref()
     }
 
     /// u wraps around (longitude), v is clamped (pole to pole). v = 0 is the top row.
@@ -56,4 +62,17 @@ impl TextureStore {
     }
 
     pub fn get(&self, id: TextureId) -> &Texture { &self.textures[id.0] }
+
+    pub fn iter(&self) -> impl Iterator<Item = (TextureId, &Texture)> {
+        self.textures
+            .iter()
+            .enumerate()
+            .map(|(index, texture)| (TextureId(index), texture))
+    }
+}
+
+impl TextureId {
+    pub fn index(self) -> usize {
+        self.0
+    }
 }

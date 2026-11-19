@@ -16,6 +16,10 @@ pub struct Sphere {
 //abstract for polymorphism
 impl Shape for Sphere {
 
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+
     fn get_mat(&self) -> Material {
         self.mat
     }

@@ -15,6 +15,10 @@ pub struct Plane {
 
 impl Shape for Plane {
 
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+
     fn get_mat(&self) -> Material {
         self.mat
     }

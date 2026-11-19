@@ -20,6 +20,7 @@ pub mod obj_loader;
 pub mod texture_mapper;
 pub mod texture;
 pub mod ui;
+pub mod scene_file;
 
 fn main() {
     //create the scenes pre-defined in scene.rs if --render flag is provided in terminal
