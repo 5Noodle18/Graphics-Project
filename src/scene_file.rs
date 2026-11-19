@@ -8,6 +8,7 @@ use std::{
     collections::{HashMap, HashSet},
     error::Error,
     fmt, fs,
+    io::Write,
     path::{Path, PathBuf},
 };
 
@@ -73,7 +74,7 @@ impl From<serde_json::Error> for SceneFileError {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SceneFile {
     pub format: String,
     pub version: u32,
@@ -93,26 +94,26 @@ pub struct SceneFile {
     pub glows: Vec<GlowFile>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RenderFile {
     pub width: u32,
     pub height: u32,
     pub sky_color: [f32; 4],
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TextureFile {
     pub id: String,
     pub path: PathBuf,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AmbientLightFile {
     pub color: [f32; 4],
     pub intensity: f32,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PointLightFile {
     pub id: String,
     pub position: [f32; 3],
@@ -120,7 +121,7 @@ pub struct PointLightFile {
     pub intensity: f32,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CameraFile {
     pub id: String,
     pub position: [f32; 3],
@@ -130,7 +131,7 @@ pub struct CameraFile {
     pub viewplane_distance: f32,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ObjectFile {
     pub id: String,
     pub geometry: GeometryFile,
@@ -138,7 +139,7 @@ pub struct ObjectFile {
     pub material: MaterialFile,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum GeometryFile {
     Sphere,
@@ -146,7 +147,7 @@ pub enum GeometryFile {
     Mesh { source: MeshSourceFile },
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "source", rename_all = "snake_case")]
 pub enum MeshSourceFile {
     External {
@@ -159,7 +160,7 @@ pub enum MeshSourceFile {
     },
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TransformFile {
     pub translation: [f32; 3],
     /// Quaternion component order is x, y, z, w.
@@ -167,7 +168,7 @@ pub struct TransformFile {
     pub scale: [f32; 3],
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct MaterialFile {
     pub base_color: [f32; 4],
     pub diffuse: f32,
@@ -179,7 +180,7 @@ pub struct MaterialFile {
     pub emissive: bool,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct GlowFile {
     pub center: [f32; 3],
     pub radius: f32,
@@ -198,13 +199,18 @@ impl SceneSaver {
         let path = path.as_ref();
         let mut file = Self::to_file(scene, name)?;
         let scene_directory = path.parent().unwrap_or_else(|| Path::new("."));
-        file.make_asset_paths_relative_to(scene_directory)?;
-
         if !scene_directory.as_os_str().is_empty() {
             fs::create_dir_all(scene_directory)?;
         }
+        file.make_asset_paths_relative_to(scene_directory)?;
+        file.validate()?;
         let json = serde_json::to_string_pretty(&file)?;
-        fs::write(path, format!("{json}\n"))?;
+        let mut temporary = tempfile::NamedTempFile::new_in(scene_directory)?;
+        temporary.write_all(format!("{json}\n").as_bytes())?;
+        temporary.as_file_mut().sync_all()?;
+        temporary
+            .persist(path)
+            .map_err(|error| SceneFileError::Io(error.error))?;
         Ok(())
     }
 
@@ -733,11 +739,12 @@ fn color_from_array(color: [f32; 4]) -> Color {
 }
 
 fn resolve_asset(base: &Path, path: &Path) -> PathBuf {
-    if path.is_absolute() {
+    let resolved = if path.is_absolute() {
         path.to_path_buf()
     } else {
         base.join(path)
-    }
+    };
+    resolved.canonicalize().unwrap_or(resolved)
 }
 
 fn relative_asset_path(path: &Path, scene_directory: &Path) -> Result<PathBuf, SceneFileError> {
@@ -746,12 +753,28 @@ fn relative_asset_path(path: &Path, scene_directory: &Path) -> Result<PathBuf, S
         path.to_path_buf()
     } else {
         current_directory.join(path)
-    };
+    }
+    .canonicalize()
+    .unwrap_or_else(|_| {
+        if path.is_absolute() {
+            path.to_path_buf()
+        } else {
+            current_directory.join(path)
+        }
+    });
     let absolute_scene_directory = if scene_directory.is_absolute() {
         scene_directory.to_path_buf()
     } else {
         current_directory.join(scene_directory)
-    };
+    }
+    .canonicalize()
+    .unwrap_or_else(|_| {
+        if scene_directory.is_absolute() {
+            scene_directory.to_path_buf()
+        } else {
+            current_directory.join(scene_directory)
+        }
+    });
     Ok(
         pathdiff::diff_paths(absolute_asset, absolute_scene_directory)
             .unwrap_or_else(|| path.to_path_buf()),
@@ -823,6 +846,53 @@ mod tests {
         assert_eq!(loaded.scene_objects[0].get_mat().get_phong(), 32.0);
         assert_eq!(loaded.scene_lights[0].get_intensity(), 0.8);
         assert_eq!(loaded.cameras[0].get_fov(), 55.0);
+    }
+
+    #[test]
+    fn multiple_transform_edits_save_as_one_final_trs_value() {
+        let mut sphere = Sphere::new_default();
+        sphere.translate(Vec3::new(1.0, 0.0, 0.0));
+        sphere.translate(Vec3::new(0.0, 2.0, -3.0));
+        sphere.rotate(Quat::from_rotation_x(0.25));
+        sphere.rotate(Quat::from_rotation_y(0.5));
+        sphere.scale(Vec3::new(2.0, 3.0, 4.0));
+        sphere.scale(Vec3::new(0.5, 2.0, 0.25));
+
+        let film = Film::new(16, 9);
+        let camera = Camera::new(
+            Vec3::new(0.0, 0.0, 5.0),
+            Vec3::ZERO,
+            film.aspect(),
+            60.0,
+            1.0,
+        );
+        let scene = Scene::new_no_ambient(
+            vec![],
+            vec![Box::new(sphere)],
+            Color::black(),
+            vec![camera],
+            camera,
+            film,
+        );
+
+        let file = SceneSaver::to_file(&scene, "Final TRS").unwrap();
+        assert_eq!(file.objects[0].transform.translation, [1.0, 2.0, -3.0]);
+        assert_eq!(file.objects[0].transform.scale, [1.0, 6.0, 1.0]);
+        assert!(
+            serde_json::to_value(&file.objects[0])
+                .unwrap()
+                .get("operations")
+                .is_none()
+        );
+
+        let loaded = SceneLoader::from_file(file, ".").unwrap();
+        let actual = loaded.scene_objects[0].get_transform();
+        let expected = scene.scene_objects[0].get_transform();
+        assert!(
+            actual
+                .get_matrix()
+                .abs_diff_eq(*expected.get_matrix(), 1e-5)
+        );
     }
 
     #[test]
@@ -905,5 +975,36 @@ mod tests {
             .err()
             .expect("asset should be missing");
         assert!(error.to_string().contains("does-not-exist.obj"));
+    }
+
+    #[test]
+    fn malformed_json_is_reported() {
+        let directory = tempdir().unwrap();
+        let path = directory.path().join("broken.scene.json");
+        fs::write(&path, "{ this is not json }").unwrap();
+        let error = SceneLoader::load(path)
+            .err()
+            .expect("JSON should be rejected");
+        assert!(matches!(error, SceneFileError::Json(_)));
+    }
+
+    #[test]
+    fn save_rewrites_external_asset_paths_relative_to_scene_file() {
+        let directory = tempdir().unwrap();
+        let path = directory.path().join("nested/external.scene.json");
+        let scene = Scene::mesh_test();
+        SceneSaver::save(&scene, "External", &path).unwrap();
+
+        let file = SceneLoader::read_file(&path).unwrap();
+        let GeometryFile::Mesh {
+            source: MeshSourceFile::External { path: mesh_path },
+        } = &file.objects[0].geometry
+        else {
+            panic!("expected external mesh");
+        };
+        assert!(mesh_path.is_relative());
+
+        let loaded = SceneLoader::load(path).unwrap();
+        assert!(loaded.scene_objects[0].as_any().is::<PolyMesh>());
     }
 }

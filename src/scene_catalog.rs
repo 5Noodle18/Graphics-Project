@@ -114,6 +114,7 @@ pub fn default_scene_directory() -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tempfile::tempdir;
 
     #[test]
     fn catalog_descriptors_are_unique() {
@@ -146,6 +147,25 @@ mod tests {
                 "{} has no cameras",
                 SceneCatalog::name(index)
             );
+        }
+    }
+
+    #[test]
+    fn every_default_scene_survives_a_semantic_round_trip() {
+        let directory = tempdir().unwrap();
+        for index in 0..SCENE_COUNT {
+            let name = SceneCatalog::name(index);
+            let scene = SceneCatalog::load(index).unwrap();
+            let before = SceneSaver::to_file(&scene, name).unwrap();
+            let path = directory
+                .path()
+                .join(format!("round-trip-{index}.scene.json"));
+
+            SceneSaver::save(&scene, name, &path).unwrap();
+            let reloaded = SceneLoader::load(path).unwrap();
+            let after = SceneSaver::to_file(&reloaded, name).unwrap();
+
+            assert_eq!(before, after, "{name} changed during round trip");
         }
     }
 }

@@ -30,6 +30,8 @@ pub struct EditorState {
     pub selected_light: usize,
     pub needs_preview_render: bool,     //any view sets this; SceneView re-renders once per frame
     pub filename: String,
+    pub scene_filename: String,
+    pub scene_file_status: Option<String>,
 }
 
 impl EditorState {
@@ -47,6 +49,8 @@ impl EditorState {
             selected_light: 0,
             needs_preview_render: false,
             filename: "final_image".to_string(),
+            scene_filename: "my_scene".to_string(),
+            scene_file_status: None,
         }
     }
 
@@ -57,6 +61,7 @@ impl EditorState {
         self.editor_camera = CameraController::from_camera(&self.scene.cameras[self.selected_camera]);
         self.selected_object = None;
         self.selected_light = 0;
+        self.scene_file_status = None;
         self.needs_preview_render = true;
     }
 

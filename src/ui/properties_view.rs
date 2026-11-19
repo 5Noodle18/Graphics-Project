@@ -8,7 +8,8 @@ use crate::{
     film::Film,
     render::Render,
     scene::{HEIGHT, WIDTH},
-    shape::Shape,
+    scene_catalog::SceneCatalog,
+    scene_file::SceneSaver,
 };
 use super::state::EditorState;
 
@@ -42,6 +43,8 @@ impl PropertiesView {
 
             ui.separator();
             Self::scene_section(ui, state);
+            ui.separator();
+            Self::scene_file_section(ui, state);
             ui.separator();
             Self::render_section(ui, state);
         });
@@ -185,6 +188,42 @@ impl PropertiesView {
             let camera = state.editor_camera.camera(); //renders whatever the SceneView is showing
             let mut render = Render::new(camera, high_res, &state.scene);
             render.capture_image(&path);
+        }
+    }
+
+    fn scene_file_section(ui: &mut egui::Ui, state: &mut EditorState) {
+        ui.label("Save Scene");
+        ui.horizontal(|ui| {
+            ui.label("File name:");
+            ui.text_edit_singleline(&mut state.scene_filename);
+        });
+
+        if ui.button("Save Scene File").clicked() {
+            let stem = state.scene_filename.trim();
+            if stem.is_empty() {
+                state.scene_file_status = Some("Enter a scene file name.".to_string());
+            } else if std::path::Path::new(stem).file_name()
+                != Some(std::ffi::OsStr::new(stem))
+            {
+                state.scene_file_status =
+                    Some("Use a file name without directory separators.".to_string());
+            } else {
+                let filename = if stem.ends_with(".scene.json") {
+                    stem.to_string()
+                } else {
+                    format!("{stem}.scene.json")
+                };
+                let path = std::path::Path::new("scenes").join(filename);
+                let name = SceneCatalog::name(state.selected_scene);
+                state.scene_file_status = Some(match SceneSaver::save(&state.scene, name, &path) {
+                    Ok(()) => format!("Saved {}", path.display()),
+                    Err(error) => format!("Save failed: {error}"),
+                });
+            }
+        }
+
+        if let Some(status) = &state.scene_file_status {
+            ui.label(status);
         }
     }
 }
