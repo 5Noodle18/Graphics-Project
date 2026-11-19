@@ -65,6 +65,7 @@ impl Camera {
         }
     }
 
+    #[cfg(test)]
     fn default_camera() -> Camera {
         Camera::new(
             Vec3::ZERO,

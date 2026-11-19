@@ -127,7 +127,7 @@
         "type": "mesh",
         "source": {
           "source": "external",
-          "path": "../../models/corner_backdrop.obj"
+          "path": "assets/models/object-1-f60d72cafc39ceb9-corner_backdrop.obj"
         }
       },
       "transform": {
@@ -167,7 +167,7 @@
         "type": "mesh",
         "source": {
           "source": "external",
-          "path": "../../models/table.obj"
+          "path": "assets/models/object-2-4b4f60db83e083c7-table.obj"
         }
       },
       "transform": {
@@ -207,7 +207,7 @@
         "type": "mesh",
         "source": {
           "source": "external",
-          "path": "../../models/vase.obj"
+          "path": "assets/models/object-3-2d514b1507a3a32f-vase.obj"
         }
       },
       "transform": {

@@ -1,17 +1,16 @@
 //PropertiesView: transform + material of the selected object, plus scene-level lighting/sky and the final render button.
 
 use eframe::egui;
-use glam::{Quat, EulerRot, Vec3};
+use glam::{EulerRot, Quat, Vec3};
 
+use super::state::EditorState;
 use crate::{
     color::Color,
     film::Film,
     render::Render,
     scene::{HEIGHT, WIDTH},
-    scene_catalog::SceneCatalog,
     scene_file::SceneSaver,
 };
-use super::state::EditorState;
 
 pub struct PropertiesView {
     //Rotation is edited as Euler degrees. Re-deriving Euler angles from the quaternion every frame makes
@@ -22,7 +21,10 @@ pub struct PropertiesView {
 
 impl PropertiesView {
     pub fn new() -> Self {
-        Self { euler_for: None, euler_deg: Vec3::ZERO }
+        Self {
+            euler_for: None,
+            euler_deg: Vec3::ZERO,
+        }
     }
 
     pub fn show(&mut self, ui: &mut egui::Ui, state: &mut EditorState) {
@@ -95,19 +97,28 @@ impl PropertiesView {
         }
 
         let mut diffuse = material.get_diffuse();
-        if ui.add(egui::Slider::new(&mut diffuse, 0.0..=1.0).text("Diffuse")).changed() {
+        if ui
+            .add(egui::Slider::new(&mut diffuse, 0.0..=1.0).text("Diffuse"))
+            .changed()
+        {
             material.set_diffuse(diffuse);
             changed = true;
         }
 
         let mut specular = material.get_specular();
-        if ui.add(egui::Slider::new(&mut specular, 0.0..=1.0).text("Specular")).changed() {
+        if ui
+            .add(egui::Slider::new(&mut specular, 0.0..=1.0).text("Specular"))
+            .changed()
+        {
             material.set_specular(specular);
             changed = true;
         }
 
         let mut phong = material.get_phong();
-        if ui.add(egui::Slider::new(&mut phong, 0.0..=100.0).text("Phong")).changed() {
+        if ui
+            .add(egui::Slider::new(&mut phong, 0.0..=100.0).text("Phong"))
+            .changed()
+        {
             material.set_phong(phong);
             changed = true;
         }
@@ -122,7 +133,10 @@ impl PropertiesView {
         ui.label("Lighting");
 
         let mut ambient = state.scene.ambient_light.get_intensity();
-        if ui.add(egui::Slider::new(&mut ambient, 0.0..=1.0).text("Ambient")).changed() {
+        if ui
+            .add(egui::Slider::new(&mut ambient, 0.0..=1.0).text("Ambient"))
+            .changed()
+        {
             state.scene.ambient_light.set_intensity(ambient);
             state.needs_preview_render = true;
         }
@@ -143,7 +157,10 @@ impl PropertiesView {
             let mut changed = false;
 
             let mut intensity = light.get_intensity();
-            if ui.add(egui::Slider::new(&mut intensity, 0.0..=3.0).text("Light Intensity")).changed() {
+            if ui
+                .add(egui::Slider::new(&mut intensity, 0.0..=3.0).text("Light Intensity"))
+                .changed()
+            {
                 light.set_intensity(intensity);
                 changed = true;
             }
@@ -162,7 +179,11 @@ impl PropertiesView {
         }
 
         ui.label("Sky color");
-        let mut sky = [state.scene.sky_color.r, state.scene.sky_color.g, state.scene.sky_color.b];
+        let mut sky = [
+            state.scene.sky_color.r,
+            state.scene.sky_color.g,
+            state.scene.sky_color.b,
+        ];
         if ui.color_edit_button_rgb(&mut sky).changed() {
             state.scene.sky_color = Color::new(sky[0], sky[1], sky[2]);
             state.needs_preview_render = true;
@@ -192,7 +213,21 @@ impl PropertiesView {
     }
 
     fn scene_file_section(ui: &mut egui::Ui, state: &mut EditorState) {
-        ui.label("Save Scene");
+        ui.label("Scene File");
+        ui.horizontal(|ui| {
+            ui.label("Load path:");
+            ui.text_edit_singleline(&mut state.scene_load_path);
+        });
+        if ui.button("Load Scene File").clicked() {
+            let path = state.scene_load_path.trim().to_string();
+            state.scene_file_status = Some(match state.load_scene_file(&path) {
+                Ok(()) => format!("Loaded {path}"),
+                Err(error) => format!("Load failed: {error}"),
+            });
+        }
+
+        ui.separator();
+        ui.label("Save portable scene package");
         ui.horizontal(|ui| {
             ui.label("File name:");
             ui.text_edit_singleline(&mut state.scene_filename);
@@ -202,23 +237,31 @@ impl PropertiesView {
             let stem = state.scene_filename.trim();
             if stem.is_empty() {
                 state.scene_file_status = Some("Enter a scene file name.".to_string());
-            } else if std::path::Path::new(stem).file_name()
-                != Some(std::ffi::OsStr::new(stem))
-            {
+            } else if std::path::Path::new(stem).file_name() != Some(std::ffi::OsStr::new(stem)) {
                 state.scene_file_status =
                     Some("Use a file name without directory separators.".to_string());
             } else {
-                let filename = if stem.ends_with(".scene.json") {
+                let package_name = if let Some(stem) = stem.strip_suffix(".scene.json") {
                     stem.to_string()
                 } else {
-                    format!("{stem}.scene.json")
+                    stem.to_string()
                 };
-                let path = std::path::Path::new("scenes").join(filename);
-                let name = SceneCatalog::name(state.selected_scene);
-                state.scene_file_status = Some(match SceneSaver::save(&state.scene, name, &path) {
-                    Ok(()) => format!("Saved {}", path.display()),
-                    Err(error) => format!("Save failed: {error}"),
-                });
+                if package_name.is_empty() {
+                    state.scene_file_status = Some("Enter a scene file name.".to_string());
+                } else {
+                    let path = std::path::Path::new("scenes/default")
+                        .join(&package_name)
+                        .join(format!("{package_name}.scene.json"));
+                    let result = SceneSaver::save(&state.scene, package_name.clone(), &path)
+                        .and_then(|()| state.register_saved_scene(path.clone()));
+                    state.scene_file_status = Some(match result {
+                        Ok(()) => {
+                            state.scene_load_path = path.display().to_string();
+                            format!("Saved portable package at {}", path.display())
+                        }
+                        Err(error) => format!("Save failed: {error}"),
+                    });
+                }
             }
         }
 
@@ -233,9 +276,15 @@ fn vec3_row(ui: &mut egui::Ui, label: &str, value: &mut Vec3, speed: f64) -> boo
     let mut changed = false;
     ui.horizontal(|ui| {
         ui.label(label);
-        changed |= ui.add(egui::DragValue::new(&mut value.x).speed(speed).prefix("x ")).changed();
-        changed |= ui.add(egui::DragValue::new(&mut value.y).speed(speed).prefix("y ")).changed();
-        changed |= ui.add(egui::DragValue::new(&mut value.z).speed(speed).prefix("z ")).changed();
+        changed |= ui
+            .add(egui::DragValue::new(&mut value.x).speed(speed).prefix("x "))
+            .changed();
+        changed |= ui
+            .add(egui::DragValue::new(&mut value.y).speed(speed).prefix("y "))
+            .changed();
+        changed |= ui
+            .add(egui::DragValue::new(&mut value.z).speed(speed).prefix("z "))
+            .changed();
     });
     changed
 }

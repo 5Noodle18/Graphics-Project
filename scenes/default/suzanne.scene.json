@@ -128,7 +128,7 @@
         "type": "mesh",
         "source": {
           "source": "external",
-          "path": "../../models/suzanne.obj"
+          "path": "assets/models/object-1-75eaa5a7f7557287-suzanne.obj"
         }
       },
       "transform": {

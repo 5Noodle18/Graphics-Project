@@ -23,7 +23,7 @@ use crate::{
     material::Material,
     obj_loader::ObjLoader,
     plane::Plane,
-    polyMesh::PolyMesh,
+    poly_mesh::PolyMesh,
     scene::{Glow, Scene},
     shape::{Shape, Transform},
     sphere::Sphere,
@@ -202,7 +202,7 @@ impl SceneSaver {
         if !scene_directory.as_os_str().is_empty() {
             fs::create_dir_all(scene_directory)?;
         }
-        file.make_asset_paths_relative_to(scene_directory)?;
+        file.package_assets(scene_directory)?;
         file.validate()?;
         let json = serde_json::to_string_pretty(&file)?;
         let mut temporary = tempfile::NamedTempFile::new_in(scene_directory)?;
@@ -483,6 +483,11 @@ impl SceneFile {
             "camera",
             self.cameras.iter().map(|camera| camera.id.as_str()),
         )?;
+        if self.cameras.is_empty() {
+            return Err(SceneFileError::Invalid(
+                "scene must contain at least one camera".into(),
+            ));
+        }
         for camera in &self.cameras {
             camera.validate()?;
         }
@@ -541,19 +546,17 @@ impl SceneFile {
         Ok(())
     }
 
-    fn make_asset_paths_relative_to(
-        &mut self,
-        scene_directory: &Path,
-    ) -> Result<(), SceneFileError> {
+    fn package_assets(&mut self, scene_directory: &Path) -> Result<(), SceneFileError> {
         for texture in &mut self.textures {
-            texture.path = relative_asset_path(&texture.path, scene_directory)?;
+            texture.path =
+                copy_packaged_asset(&texture.path, scene_directory, "textures", &texture.id)?;
         }
         for object in &mut self.objects {
             if let GeometryFile::Mesh {
                 source: MeshSourceFile::External { path },
             } = &mut object.geometry
             {
-                *path = relative_asset_path(path, scene_directory)?;
+                *path = copy_packaged_asset(path, scene_directory, "models", &object.id)?;
             }
         }
         Ok(())
@@ -747,38 +750,75 @@ fn resolve_asset(base: &Path, path: &Path) -> PathBuf {
     resolved.canonicalize().unwrap_or(resolved)
 }
 
-fn relative_asset_path(path: &Path, scene_directory: &Path) -> Result<PathBuf, SceneFileError> {
+fn copy_packaged_asset(
+    path: &Path,
+    scene_directory: &Path,
+    category: &str,
+    owner_id: &str,
+) -> Result<PathBuf, SceneFileError> {
     let current_directory = std::env::current_dir()?;
-    let absolute_asset = if path.is_absolute() {
+    let source = if path.is_absolute() {
         path.to_path_buf()
     } else {
         current_directory.join(path)
-    }
-    .canonicalize()
-    .unwrap_or_else(|_| {
-        if path.is_absolute() {
-            path.to_path_buf()
-        } else {
-            current_directory.join(path)
+    };
+    let bytes = fs::read(&source).map_err(|error| SceneFileError::Asset {
+        path: source.clone(),
+        message: error.to_string(),
+    })?;
+    let filename = source.file_name().ok_or_else(|| {
+        SceneFileError::Invalid(format!(
+            "asset path '{}' has no file name",
+            source.display()
+        ))
+    })?;
+    let hash = fnv1a64(&bytes);
+    let packaged_filename = format!(
+        "{}-{hash:016x}-{}",
+        sanitize_filename_component(owner_id),
+        filename.to_string_lossy()
+    );
+    let relative = PathBuf::from("assets")
+        .join(category)
+        .join(packaged_filename);
+    let destination = scene_directory.join(&relative);
+
+    let destination_is_source = destination
+        .canonicalize()
+        .ok()
+        .zip(source.canonicalize().ok())
+        .is_some_and(|(destination, source)| destination == source);
+    if !destination_is_source {
+        if let Some(parent) = destination.parent() {
+            fs::create_dir_all(parent)?;
         }
-    });
-    let absolute_scene_directory = if scene_directory.is_absolute() {
-        scene_directory.to_path_buf()
-    } else {
-        current_directory.join(scene_directory)
-    }
-    .canonicalize()
-    .unwrap_or_else(|_| {
-        if scene_directory.is_absolute() {
-            scene_directory.to_path_buf()
-        } else {
-            current_directory.join(scene_directory)
+        if fs::read(&destination).ok().as_deref() != Some(bytes.as_slice()) {
+            fs::write(&destination, bytes)?;
         }
-    });
-    Ok(
-        pathdiff::diff_paths(absolute_asset, absolute_scene_directory)
-            .unwrap_or_else(|| path.to_path_buf()),
-    )
+    }
+    Ok(relative)
+}
+
+fn fnv1a64(bytes: &[u8]) -> u64 {
+    let mut hash = 0xcbf29ce484222325_u64;
+    for byte in bytes {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    hash
+}
+
+fn sanitize_filename_component(value: &str) -> String {
+    value
+        .chars()
+        .map(|character| {
+            if character.is_ascii_alphanumeric() || matches!(character, '-' | '_') {
+                character
+            } else {
+                '_'
+            }
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -989,9 +1029,10 @@ mod tests {
     }
 
     #[test]
-    fn save_rewrites_external_asset_paths_relative_to_scene_file() {
+    fn portable_package_still_loads_after_moving_the_folder() {
         let directory = tempdir().unwrap();
-        let path = directory.path().join("nested/external.scene.json");
+        let package_directory = directory.path().join("original-package");
+        let path = package_directory.join("portable.scene.json");
         let scene = Scene::mesh_test();
         SceneSaver::save(&scene, "External", &path).unwrap();
 
@@ -1003,8 +1044,12 @@ mod tests {
             panic!("expected external mesh");
         };
         assert!(mesh_path.is_relative());
+        assert!(mesh_path.starts_with("assets/models"));
+        assert!(package_directory.join(mesh_path).is_file());
 
-        let loaded = SceneLoader::load(path).unwrap();
+        let moved_directory = directory.path().join("moved-package");
+        fs::rename(package_directory, &moved_directory).unwrap();
+        let loaded = SceneLoader::load(moved_directory.join("portable.scene.json")).unwrap();
         assert!(loaded.scene_objects[0].as_any().is::<PolyMesh>());
     }
 }

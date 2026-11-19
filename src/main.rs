@@ -1,28 +1,28 @@
 //modules (structure-internal)
 pub mod camera;
-pub mod film;
-pub mod sphere;
 pub mod color;
-pub mod render;
-pub mod plane;
-pub mod shape;
+pub mod film;
 pub mod light;
 pub mod material;
-pub mod scene;
-pub mod ray;
-pub mod preview;
-pub mod polyMesh;
 pub mod obj_loader;
-pub mod texture_mapper;
-pub mod texture;
-pub mod ui;
-pub mod scene_file;
+pub mod plane;
+#[path = "polyMesh.rs"]
+pub mod poly_mesh;
+pub mod preview;
+pub mod ray;
+pub mod render;
+pub mod scene;
 pub mod scene_catalog;
+pub mod scene_file;
+pub mod shape;
+pub mod sphere;
+pub mod texture;
+pub mod texture_mapper;
+pub mod ui;
 
 fn main() {
     if std::env::args().any(|arg| arg == "--write-default-scenes") {
-        scene_catalog::SceneCatalog::write_defaults()
-            .expect("failed to write default scene files");
+        scene_catalog::SceneCatalog::write_defaults().expect("failed to write default scene files");
         return;
     }
 
@@ -43,7 +43,7 @@ fn main() {
     //preview::run(SceneCatalog::load(SCENE_MAIN).unwrap()).expect("Failed to open scene preview");
 
     //run the UI app
-    let scene = scene_catalog::SceneCatalog::load(scene_catalog::SCENE_EARTH)
-        .expect("failed to load the default Earth scene");
-    ui::run(scene).expect("failed to open the editor");
+    let (scene, catalog, selected_scene) = scene_catalog::SceneCatalog::load_initial("Earth Scene")
+        .expect("failed to load any scene from scenes/default");
+    ui::run(scene, catalog, selected_scene).expect("failed to open the editor");
 }

@@ -7,7 +7,7 @@ NOTE: Each Shape requires its own type of mapping, so:
  */
 
 use std::{f32::consts::PI};
-use glam::{Vec2, Vec3};
+use glam::Vec2;
 use crate::{shape::Hit, sphere::Sphere};
 
 pub struct TextureMapper {

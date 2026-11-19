@@ -87,8 +87,6 @@ impl Shape for Sphere {
             if t_near > 0.0 {       //common case
 
                 let point = ray.evaluate(t_near);
-                let normal = self.get_normal_from_hit(point);
-
                 Some(Hit {
                     t: t_near,
                     point,
@@ -97,8 +95,6 @@ impl Shape for Sphere {
                 })
             } else if t_far > 0.0 { //ray started inside sphere
                 let point = ray.evaluate(t_far);
-                let normal = self.get_normal_from_hit(point);
-
                 Some(Hit {
                     t: t_far,
                     point,

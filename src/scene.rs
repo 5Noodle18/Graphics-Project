@@ -298,31 +298,31 @@ impl Scene {
             [0, 1, 2],
             [0, 2, 3],
         ];
-        let pyramid = crate::polyMesh::PolyMesh::new_with_triangles(
+        let pyramid = crate::poly_mesh::PolyMesh::new_with_triangles(
             crate::shape::Transform::new(Vec3::ZERO),
             pyramid_material,
             vertices,
             triangle_indices.clone(),
         );
-        let pyramid1 = crate::polyMesh::PolyMesh::new_with_triangles(
+        let pyramid1 = crate::poly_mesh::PolyMesh::new_with_triangles(
             crate::shape::Transform::new(Vec3::ZERO),
             pyramid_material,
             vertices1,
             triangle_indices.clone(),
         );
-        let pyramid2 = crate::polyMesh::PolyMesh::new_with_triangles(
+        let pyramid2 = crate::poly_mesh::PolyMesh::new_with_triangles(
             crate::shape::Transform::new(Vec3::ZERO),
             pyramid_material,
             vertices2,
             triangle_indices.clone(),
         );
-        let pyramid3= crate::polyMesh::PolyMesh::new_with_triangles(
+        let pyramid3= crate::poly_mesh::PolyMesh::new_with_triangles(
             crate::shape::Transform::new(Vec3::ZERO),
             pyramid_material,
             vertices3,
             triangle_indices.clone(),
         );
-        let pyramid4= crate::polyMesh::PolyMesh::new_with_triangles(
+        let pyramid4= crate::poly_mesh::PolyMesh::new_with_triangles(
             crate::shape::Transform::new(Vec3::ZERO),
             pyramid_material,
             vertices4,

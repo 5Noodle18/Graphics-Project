@@ -14,7 +14,7 @@ Wavefront provides more values such as ka, ks, and kd for shading but for now th
 
 use std::{collections::HashMap, error::Error, fs, path::Path};
 use glam::Vec3;
-use crate::{material::Material, polyMesh::PolyMesh, shape::Transform};
+use crate::{material::Material, poly_mesh::PolyMesh, shape::Transform};
 
 pub struct ObjLoader {
 

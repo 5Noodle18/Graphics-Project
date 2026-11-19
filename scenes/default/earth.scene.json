@@ -15,11 +15,11 @@
   "textures": [
     {
       "id": "texture-1",
-      "path": "../../textures/earth-map.jpg"
+      "path": "assets/textures/texture-1-b4fb0817656aa46d-earth-map.jpg"
     },
     {
       "id": "texture-2",
-      "path": "../../textures/sun-map.jpg"
+      "path": "assets/textures/texture-2-f9f479cdf5f46f29-sun-map.jpg"
     }
   ],
   "ambient_light": {

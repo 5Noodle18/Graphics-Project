@@ -1,8 +1,9 @@
 # Scene files
 
-Scenes are stored as versioned, human-readable JSON files with the extension
-`.scene.json`. The checked-in presets live in `scenes/default/`; the application
-loads that catalog at startup and whenever the user switches scenes.
+Scenes are stored as portable folders containing a versioned, human-readable
+`.scene.json` file and an `assets/` directory. The checked-in presets live in
+`scenes/default/`. At startup the application recursively discovers every valid
+`*.scene.json` in that folder, including user-added scene packages.
 
 ## Saved state
 
@@ -41,13 +42,18 @@ combined translation, quaternion rotation, and scale.
 
 Primitive geometry is identified by its type. OBJ meshes reference an external
 file, while procedural meshes embed vertices, normals, and triangle indices.
-External asset paths are written relative to the scene file so a project folder
-can be moved without rewriting absolute paths.
+External OBJ and texture files are copied into `assets/models/` and
+`assets/textures/`. Paths in the JSON are relative to the scene file, so the
+entire package folder can be moved to another checkout or sent to another user.
 
 ## User and developer workflows
 
-Use **Save Scene File** in the Properties panel to save the edited scene under
-`scenes/`.
+Use **Save Scene File** in the Properties panel to create a package such as
+`scenes/default/my_scene/my_scene.scene.json`. It is immediately added to the
+scene selector and is rediscovered on the next startup. Send or move the whole
+`my_scene/` folder. Use **Load Scene File** with either the JSON path or a
+package folder containing exactly one `.scene.json` file. The toolbar's
+**Refresh Scenes** button rescans `scenes/default/` without restarting.
 
 Regenerate the checked-in preset files from the original Rust fixtures with:
 

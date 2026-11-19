@@ -1,48 +1,37 @@
-//Shared state every view reads and writes. Views never talk to each other directly - they go through this.
+// Shared state every view reads and writes. Views communicate through this.
+
+use std::path::{Path, PathBuf};
 
 use super::camera_controller::CameraController;
-use crate::{scene::Scene, scene_catalog::SceneCatalog};
+use crate::{
+    scene::Scene,
+    scene_catalog::{SceneCatalog, SceneEntry},
+    scene_file::{SceneFileError, SceneLoader},
+};
 
-pub use crate::scene_catalog::{SCENE_COUNT, SCENE_EARTH};
-
-//indexes
-pub fn scene_name(index: usize) -> &'static str {
-    SceneCatalog::name(index)
-}
-
-//returns a pre-built Scene
-pub fn make_scene(index: usize) -> Scene {
-    SceneCatalog::load(index).unwrap_or_else(|error| {
-        panic!(
-            "failed to load default scene '{}': {error}",
-            SceneCatalog::name(index)
-        )
-    })
-}
-
-//struct to keep track of selections in editor
 pub struct EditorState {
     pub scene: Scene,
+    pub scene_catalog: Vec<SceneEntry>,
     pub selected_scene: usize,
-    pub selected_camera: usize,          //for the PRESET cameras
-    pub editor_camera: CameraController, //the scene view's camera
-    pub selected_object: Option<usize>, //TODO: swap for a stable ID once objects can be deleted
+    pub selected_camera: usize,
+    pub editor_camera: CameraController,
+    pub selected_object: Option<usize>,
     pub selected_light: usize,
-    pub needs_preview_render: bool,     //any view sets this; SceneView re-renders once per frame
+    pub needs_preview_render: bool,
     pub filename: String,
     pub scene_filename: String,
+    pub scene_load_path: String,
     pub scene_file_status: Option<String>,
 }
 
 impl EditorState {
-    pub fn new(scene: Scene) -> Self {
-        // The last camera is the default preview camera in the current scene presets.
+    pub fn new(scene: Scene, scene_catalog: Vec<SceneEntry>, selected_scene: usize) -> Self {
         let selected_camera = scene.cameras.len().saturating_sub(2);
-        // The editor camera starts here from the preview cam.
         let editor_camera = CameraController::from_camera(&scene.cameras[selected_camera]);
         Self {
             scene,
-            selected_scene: SCENE_EARTH,
+            scene_catalog,
+            selected_scene,
             selected_camera,
             editor_camera,
             selected_object: None,
@@ -50,30 +39,153 @@ impl EditorState {
             needs_preview_render: false,
             filename: "final_image".to_string(),
             scene_filename: "my_scene".to_string(),
+            scene_load_path: "scenes/default/earth.scene.json".to_string(),
             scene_file_status: None,
         }
     }
 
+    pub fn current_scene_name(&self) -> &str {
+        self.scene_catalog
+            .get(self.selected_scene)
+            .map(|entry| entry.name.as_str())
+            .unwrap_or("Custom Scene")
+    }
+
     pub fn load_scene(&mut self, index: usize) {
+        let Some(entry) = self.scene_catalog.get(index).cloned() else {
+            self.scene_file_status = Some(format!("Scene index {index} is unavailable."));
+            return;
+        };
+        match entry.load() {
+            Ok(scene) => {
+                self.selected_scene = index;
+                self.replace_scene(scene);
+                self.scene_file_status = Some(format!("Loaded {}", entry.path.display()));
+            }
+            Err(error) => {
+                self.scene_file_status = Some(format!("Load failed: {error}"));
+            }
+        }
+    }
+
+    pub fn load_scene_file(&mut self, path: impl AsRef<Path>) -> Result<(), SceneFileError> {
+        let path = resolve_scene_file(path.as_ref())?;
+        let file = SceneLoader::read_file(&path)?;
+        file.validate()?;
+        let scene = SceneLoader::load(&path)?;
+        let canonical_path = path.canonicalize().unwrap_or(path);
+        let entry = SceneEntry {
+            name: file.name,
+            path: canonical_path.clone(),
+        };
+        let index = self
+            .scene_catalog
+            .iter()
+            .position(|existing| existing.path == canonical_path)
+            .unwrap_or_else(|| {
+                self.scene_catalog.push(entry.clone());
+                self.scene_catalog.len() - 1
+            });
+        self.scene_catalog[index] = entry;
         self.selected_scene = index;
-        self.scene = make_scene(index);
-        self.selected_camera = self.scene.cameras.len().saturating_sub(2);
-        self.editor_camera = CameraController::from_camera(&self.scene.cameras[self.selected_camera]);
-        self.selected_object = None;
-        self.selected_light = 0;
-        self.scene_file_status = None;
-        self.needs_preview_render = true;
+        self.replace_scene(scene);
+        Ok(())
+    }
+
+    pub fn refresh_scene_catalog(&mut self) {
+        let current_path = self
+            .scene_catalog
+            .get(self.selected_scene)
+            .map(|entry| entry.path.clone());
+        match SceneCatalog::discover_default() {
+            Ok(mut entries) => {
+                if let Some(current_path) = &current_path {
+                    if !entries.iter().any(|entry| &entry.path == current_path) {
+                        if let Some(current) = self.scene_catalog.get(self.selected_scene).cloned()
+                        {
+                            entries.push(current);
+                        }
+                    }
+                }
+                self.selected_scene = current_path
+                    .as_ref()
+                    .and_then(|path| entries.iter().position(|entry| &entry.path == path))
+                    .unwrap_or(0);
+                let count = entries.len();
+                self.scene_catalog = entries;
+                self.scene_file_status = Some(format!("Discovered {count} scene files."));
+            }
+            Err(error) => {
+                self.scene_file_status = Some(format!("Scene discovery failed: {error}"));
+            }
+        }
+    }
+
+    pub fn register_saved_scene(&mut self, path: PathBuf) -> Result<(), SceneFileError> {
+        let file = SceneLoader::read_file(&path)?;
+        file.validate()?;
+        let canonical_path = path.canonicalize().unwrap_or(path);
+        if let Some(index) = self
+            .scene_catalog
+            .iter()
+            .position(|entry| entry.path == canonical_path)
+        {
+            self.scene_catalog[index].name = file.name;
+        } else {
+            self.scene_catalog.push(SceneEntry {
+                name: file.name,
+                path: canonical_path,
+            });
+        }
+        Ok(())
     }
 
     pub fn select_camera(&mut self, index: usize) {
-        self.selected_camera = index;   //change in scene selection
-        self.editor_camera = CameraController::from_camera(&self.scene.cameras[index]); //snap the editor cam
-        self.needs_preview_render = true;   //re-render flag
+        self.selected_camera = index;
+        self.editor_camera = CameraController::from_camera(&self.scene.cameras[index]);
+        self.needs_preview_render = true;
     }
 
-    //selected object index, guaranteed in range
     pub fn selected_object_index(&self) -> Option<usize> {
         self.selected_object
             .filter(|&index| index < self.scene.scene_objects.len())
+    }
+
+    fn replace_scene(&mut self, scene: Scene) {
+        self.scene = scene;
+        self.selected_camera = self.scene.cameras.len().saturating_sub(2);
+        self.editor_camera =
+            CameraController::from_camera(&self.scene.cameras[self.selected_camera]);
+        self.selected_object = None;
+        self.selected_light = 0;
+        self.needs_preview_render = true;
+    }
+}
+
+fn resolve_scene_file(path: &Path) -> Result<PathBuf, SceneFileError> {
+    if !path.is_dir() {
+        return Ok(path.to_path_buf());
+    }
+    let mut scene_files = std::fs::read_dir(path)?
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|candidate| {
+            candidate
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.ends_with(".scene.json"))
+        })
+        .collect::<Vec<_>>();
+    scene_files.sort();
+    match scene_files.len() {
+        1 => Ok(scene_files.remove(0)),
+        0 => Err(SceneFileError::Invalid(format!(
+            "folder '{}' contains no .scene.json file",
+            path.display()
+        ))),
+        count => Err(SceneFileError::Invalid(format!(
+            "folder '{}' contains {count} scene files; select one JSON file",
+            path.display()
+        ))),
     }
 }
