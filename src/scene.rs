@@ -627,12 +627,18 @@ impl Scene {
         let mut render = Render::new(camera, film, self);
         render.render_to_film();
         render.into_film()
-}
+    }
+
+    pub fn render_with_camera_and_film(&self, camera: Camera, film: Film) -> Film {
+        let mut render = Render::new(camera, film, self);
+        render.render_to_film();
+        render.into_film()
+    }
 
     //getters
     pub fn get_ambient_light(&self) -> Light                 { self.ambient_light }
     pub fn get_scene_lights(&self)  -> &Vec<Light>           { &self.scene_lights }
-    pub fn get_scene_objects(&self) -> &Vec<Box<dyn Shape>>  { &self.scene_objects }  //Box allows us to allocate a ?-sized object
+    pub fn get_scene_objects(&self) -> Vec<Box<dyn Shape>>  { self.scene_objects.clone() }  //Box allows us to allocate a ?-sized object
     pub fn get_sky_color(&self)     -> Color                 { self.sky_color  }
     pub fn get_cameras(&self)       -> &Vec<Camera>          { &self.cameras  }
     pub fn get_film(&self)          -> &Film                 { &self.film }

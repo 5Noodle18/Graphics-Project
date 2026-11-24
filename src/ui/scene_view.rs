@@ -24,8 +24,8 @@ impl SceneView {
             return false;
         }
         state.needs_preview_render = false;
-        self.film = state.scene.render_preview_with_camera(state.editor_camera.camera());
-        self.texture.set(film_image(&self.film), TextureOptions::NEAREST);
+        self.film = state.scene.render_preview_with_camera(state.editor_camera.camera());   //call the renderer
+        self.texture.set(film_image(&self.film), TextureOptions::NEAREST);          //paint to ui
         true
     }
 
@@ -86,6 +86,9 @@ impl SceneView {
             }
         }
         state.selected_object = nearest; //clicking empty sky deselects
+        if let Some(_) = nearest {
+            state.object_dirty = true;
+        }
     }
 }
 

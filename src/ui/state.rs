@@ -42,6 +42,7 @@ pub struct EditorState {
     pub selected_object: Option<usize>, //TODO: swap for a stable ID once objects can be deleted
     pub selected_light: usize,
     pub needs_preview_render: bool,     //any view sets this; SceneView re-renders once per frame
+    pub object_dirty: bool,             //if the object in ObjectView has changed
     pub filename: String,
 }
 
@@ -59,6 +60,7 @@ impl EditorState {
             selected_object: None,
             selected_light: 0,
             needs_preview_render: false,
+            object_dirty: false,
             filename: "final_image".to_string(),
         }
     }
@@ -71,6 +73,7 @@ impl EditorState {
         self.selected_object = None;
         self.selected_light = 0;
         self.needs_preview_render = true;
+        self.object_dirty = true;
     }
 
     pub fn select_camera(&mut self, index: usize) {
