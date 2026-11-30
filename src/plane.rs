@@ -52,6 +52,10 @@ impl Shape for Plane {
             None
         }
     }
+
+    fn is_infinite(&self) -> bool {
+        true
+    }
 }
 
 impl Plane {
