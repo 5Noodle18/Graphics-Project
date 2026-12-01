@@ -145,6 +145,9 @@ pub trait Shape: ShapeClone + Send + Sync {
             mat: local_hit.mat,
         })
     }
+    
+    //for planes, which will override this to be true. Useful for framing and BVHs.
+    fn is_infinite(&self) -> bool { false }
 
     fn get_uv(&self, _hit: &Hit) -> Vec2 {
         Vec2::ZERO //return 0,0 when undefined

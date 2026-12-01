@@ -18,6 +18,7 @@ pub struct EditorState {
     pub selected_object: Option<usize>,
     pub selected_light: usize,
     pub needs_preview_render: bool,
+    pub object_dirty: bool,
     pub filename: String,
     pub scene_filename: String,
     pub scene_load_path: String,
@@ -38,6 +39,7 @@ impl EditorState {
             selected_object: None,
             selected_light: 0,
             needs_preview_render: false,
+            object_dirty: false,
             filename: "final_image".to_string(),
             scene_filename: "my_scene".to_string(),
             scene_load_path: "scenes/default/earth.scene.json".to_string(),
@@ -161,6 +163,7 @@ impl EditorState {
         self.selected_object = None;
         self.selected_light = 0;
         self.needs_preview_render = true;
+        self.object_dirty = true;
     }
 }
 

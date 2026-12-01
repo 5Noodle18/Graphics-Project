@@ -56,10 +56,11 @@ impl EditorApp {
     ) -> Self {
         let state = EditorState::new(scene, scene_catalog, selected_scene);
         let scene_view = SceneView::new(&creation_context.egui_ctx, &state);
+        let object_view = ObjectView::new(&creation_context.egui_ctx);
         Self {
             state,
             scene_view,
-            object_view: ObjectView::new(),
+            object_view,
             properties_view: PropertiesView::new(),
         }
     }
@@ -125,6 +126,7 @@ impl eframe::App for EditorApp {
             .show(ctx, |ui| self.properties_view.show(ui, &mut self.state));
 
         //Re-render AFTER every view has had its chance to flag a change this frame (no one-frame lag)
+        self.object_view.refresh(&mut self.state);
         self.scene_view.refresh(&mut self.state);
     }
 }

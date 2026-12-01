@@ -72,8 +72,8 @@ impl Material {
     pub fn set_phong(&mut self, phong: f32) {
         self.blinn_phong = phong;
     }
-    pub fn set_texture(&mut self, id: TextureId) {
-        self.texture = Some(id);
+    pub fn set_texture(&mut self, id: Option<TextureId>) {
+        self.texture = id;
     }
     pub fn emissive(mut self) -> Self { 
         self.emissive = true; //set flag to true

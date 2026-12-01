@@ -81,6 +81,7 @@ impl PropertiesView {
                 self.euler_deg.z.to_radians(),
             ));
             state.needs_preview_render = true;
+            state.object_dirty = true;
         }
     }
 
@@ -126,6 +127,7 @@ impl PropertiesView {
         if changed {
             state.scene.scene_objects[index].set_mat(material);
             state.needs_preview_render = true;
+            state.object_dirty = true;
         }
     }
 
@@ -175,6 +177,7 @@ impl PropertiesView {
             if changed {
                 state.scene.scene_lights[state.selected_light] = light;
                 state.needs_preview_render = true;
+                state.object_dirty = true;
             }
         }
 
