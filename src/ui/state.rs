@@ -165,10 +165,30 @@ impl EditorState {
 }
 
 fn resolve_scene_file(path: &Path) -> Result<PathBuf, SceneFileError> {
-    if !path.is_dir() {
-        return Ok(path.to_path_buf());
+    if path.as_os_str().is_empty() {
+        return Err(SceneFileError::Invalid(
+            "enter a scene JSON path or a scene package folder".to_string(),
+        ));
     }
-    let mut scene_files = std::fs::read_dir(path)?
+
+    let path = resolve_input_path(path);
+    if !path.exists() {
+        return Err(SceneFileError::Invalid(format!(
+            "scene path '{}' does not exist",
+            path.display()
+        )));
+    }
+    if path.is_file() {
+        return Ok(path.canonicalize().unwrap_or(path));
+    }
+    if !path.is_dir() {
+        return Err(SceneFileError::Invalid(format!(
+            "scene path '{}' is not a file or folder",
+            path.display()
+        )));
+    }
+
+    let mut scene_files = std::fs::read_dir(&path)?
         .filter_map(Result::ok)
         .map(|entry| entry.path())
         .filter(|candidate| {
@@ -189,5 +209,53 @@ fn resolve_scene_file(path: &Path) -> Result<PathBuf, SceneFileError> {
             "folder '{}' contains {count} scene files; select one JSON file",
             path.display()
         ))),
+    }
+}
+
+fn resolve_input_path(path: &Path) -> PathBuf {
+    if path.is_absolute() {
+        return path.to_path_buf();
+    }
+
+    let project_root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let candidates = [
+        path.to_path_buf(),
+        project_root.join(path),
+        project_root.join("scenes").join(path),
+    ];
+    candidates
+        .into_iter()
+        .find(|candidate| candidate.exists())
+        .unwrap_or_else(|| project_root.join(path))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn empty_load_path_has_an_actionable_error() {
+        let error = resolve_scene_file(Path::new(""))
+            .err()
+            .expect("an empty path should fail");
+        assert!(error.to_string().contains("enter a scene JSON path"));
+    }
+
+    #[test]
+    fn missing_load_path_reports_the_resolved_path() {
+        let error = resolve_scene_file(Path::new("scenes/does-not-exist"))
+            .err()
+            .expect("a missing path should fail");
+        assert!(error.to_string().contains("scenes/does-not-exist"));
+        assert!(error.to_string().contains("does not exist"));
+    }
+
+    #[test]
+    fn package_folder_resolves_its_only_scene_file() {
+        let directory = tempdir().unwrap();
+        let scene_path = directory.path().join("example.scene.json");
+        std::fs::write(&scene_path, "{}").unwrap();
+        assert_eq!(resolve_scene_file(directory.path()).unwrap(), scene_path);
     }
 }

@@ -216,7 +216,10 @@ impl PropertiesView {
         ui.label("Scene File");
         ui.horizontal(|ui| {
             ui.label("Load path:");
-            ui.text_edit_singleline(&mut state.scene_load_path);
+            ui.add(
+                egui::TextEdit::singleline(&mut state.scene_load_path)
+                    .hint_text("scenes/my_scene or scenes/my_scene/my_scene.scene.json"),
+            );
         });
         if ui.button("Load Scene File").clicked() {
             let path = state.scene_load_path.trim().to_string();
