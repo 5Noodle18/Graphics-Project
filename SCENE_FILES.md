@@ -3,8 +3,10 @@
 Scenes are stored as portable folders containing a versioned, human-readable
 `.scene.json` file and an `assets/` directory. The checked-in presets live in
 `scenes/default/`. User-created packages live beside it under `scenes/<name>/`.
-At startup the application recursively discovers every valid `*.scene.json`
-under `scenes/`, while keeping the default folder reserved for shipped presets.
+At startup the application discovers only the shipped presets under
+`scenes/default/`. User scene packages under `scenes/<name>/` are loaded only
+when selected through **Load Scene File**; loading one adds it to the selector
+for the current session without making it an automatic startup scene.
 
 ## Saved state
 
@@ -53,11 +55,15 @@ writing a scene package that cannot be reconstructed.
 ## User and developer workflows
 
 Use **Save Scene File** in the Properties panel to create a package such as
-`scenes/my_scene/my_scene.scene.json`. It is immediately added to the
-scene selector and is rediscovered on the next startup. Send or move the whole
-`my_scene/` folder. Use **Load Scene File** with either the JSON path or a
-package folder containing exactly one `.scene.json` file. The toolbar's
-**Refresh Scenes** button rescans `scenes/default/` without restarting.
+`scenes/my_scene/my_scene.scene.json`. It is immediately added to the scene
+selector for the current session, but it is not auto-loaded on the next
+startup. Send or move the whole `my_scene/` folder. Use **Load Scene File**
+with either the JSON path or a package folder containing exactly one
+`.scene.json` file. The toolbar's **Refresh Scenes** button rescans only
+`scenes/default/` without restarting.
+
+If the chosen scene file already exists, the normal save action leaves it
+unchanged and displays separate **Overwrite Existing Scene** and cancel actions.
 
 Regenerate the checked-in preset files from the original Rust fixtures with:
 

@@ -102,10 +102,6 @@ impl SceneCatalog {
         Self::discover_in(default_scene_directory())
     }
 
-    pub fn discover_library() -> Result<Vec<SceneEntry>, SceneFileError> {
-        Self::discover_in(scene_library_directory())
-    }
-
     pub fn discover_in(directory: impl AsRef<Path>) -> Result<Vec<SceneEntry>, SceneFileError> {
         let directory = directory.as_ref();
         fs::create_dir_all(directory)?;
@@ -142,7 +138,7 @@ impl SceneCatalog {
     pub fn load_initial(
         preferred_name: &str,
     ) -> Result<(Scene, Vec<SceneEntry>, usize), SceneFileError> {
-        let entries = Self::discover_library()?;
+        let entries = Self::discover_default()?;
         if entries.is_empty() {
             return Err(SceneFileError::Invalid(format!(
                 "no valid .scene.json files were found in '{}'",

@@ -22,6 +22,7 @@ pub struct EditorState {
     pub scene_filename: String,
     pub scene_load_path: String,
     pub scene_file_status: Option<String>,
+    pub pending_scene_overwrite: Option<PathBuf>,
 }
 
 impl EditorState {
@@ -41,6 +42,7 @@ impl EditorState {
             scene_filename: "my_scene".to_string(),
             scene_load_path: "scenes/default/earth.scene.json".to_string(),
             scene_file_status: None,
+            pending_scene_overwrite: None,
         }
     }
 
@@ -97,7 +99,7 @@ impl EditorState {
             .scene_catalog
             .get(self.selected_scene)
             .map(|entry| entry.path.clone());
-        match SceneCatalog::discover_library() {
+        match SceneCatalog::discover_default() {
             Ok(mut entries) => {
                 if let Some(current_path) = &current_path {
                     if !entries.iter().any(|entry| &entry.path == current_path) {

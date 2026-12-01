@@ -9,7 +9,7 @@ use crate::{
     film::Film,
     render::Render,
     scene::{HEIGHT, WIDTH},
-    scene_file::SceneSaver,
+    scene_file::{SceneFileError, SceneSaver},
 };
 
 pub struct PropertiesView {
@@ -252,12 +252,22 @@ impl PropertiesView {
                     let path = std::path::Path::new("scenes")
                         .join(&package_name)
                         .join(format!("{package_name}.scene.json"));
-                    let result = SceneSaver::save(&state.scene, package_name.clone(), &path)
-                        .and_then(|()| state.register_saved_scene(path.clone()));
-                    state.scene_file_status = Some(match result {
+                    state.scene_file_status = Some(match save_scene_package(
+                        state,
+                        &package_name,
+                        &path,
+                        false,
+                    ) {
                         Ok(()) => {
-                            state.scene_load_path = path.display().to_string();
+                            state.pending_scene_overwrite = None;
                             format!("Saved portable package at {}", path.display())
+                        }
+                        Err(SceneFileError::AlreadyExists(_)) => {
+                            state.pending_scene_overwrite = Some(path.clone());
+                            format!(
+                                "{} already exists. Confirm overwrite below or choose another name.",
+                                path.display()
+                            )
                         }
                         Err(error) => format!("Save failed: {error}"),
                     });
@@ -265,10 +275,59 @@ impl PropertiesView {
             }
         }
 
+        if let Some(path) = state.pending_scene_overwrite.clone() {
+            ui.colored_label(
+                egui::Color32::YELLOW,
+                format!("Existing scene: {}", path.display()),
+            );
+            ui.horizontal(|ui| {
+                if ui.button("Overwrite Existing Scene").clicked() {
+                    let package_name = path
+                        .parent()
+                        .and_then(|parent| parent.file_name())
+                        .and_then(|name| name.to_str())
+                        .unwrap_or("scene")
+                        .to_string();
+                    state.scene_file_status = Some(match save_scene_package(
+                        state,
+                        &package_name,
+                        &path,
+                        true,
+                    ) {
+                        Ok(()) => {
+                            state.pending_scene_overwrite = None;
+                            format!("Overwrote portable package at {}", path.display())
+                        }
+                        Err(error) => format!("Overwrite failed: {error}"),
+                    });
+                }
+                if ui.button("Cancel Overwrite").clicked() {
+                    state.pending_scene_overwrite = None;
+                    state.scene_file_status = Some("Overwrite canceled.".to_string());
+                }
+            });
+        }
+
         if let Some(status) = &state.scene_file_status {
             ui.label(status);
         }
     }
+}
+
+fn save_scene_package(
+    state: &mut EditorState,
+    package_name: &str,
+    path: &std::path::Path,
+    overwrite: bool,
+) -> Result<(), SceneFileError> {
+    if overwrite {
+        SceneSaver::save(&state.scene, package_name, path)?;
+    } else {
+        SceneSaver::save_new(&state.scene, package_name, path)?;
+    }
+    state.register_saved_scene(path.to_path_buf())?;
+    state.scene_load_path = path.display().to_string();
+    Ok(())
 }
 
 //Label + three drag boxes for a Vec3. Returns true if any component changed.

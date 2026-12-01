@@ -38,6 +38,7 @@ pub enum SceneFileError {
     Io(std::io::Error),
     Json(serde_json::Error),
     Invalid(String),
+    AlreadyExists(PathBuf),
     Asset { path: PathBuf, message: String },
     UnsupportedShape,
 }
@@ -48,6 +49,11 @@ impl fmt::Display for SceneFileError {
             Self::Io(error) => write!(formatter, "scene file I/O failed: {error}"),
             Self::Json(error) => write!(formatter, "invalid scene JSON: {error}"),
             Self::Invalid(message) => write!(formatter, "invalid scene: {message}"),
+            Self::AlreadyExists(path) => write!(
+                formatter,
+                "scene file '{}' already exists; confirm overwrite to replace it",
+                path.display()
+            ),
             Self::Asset { path, message } => {
                 write!(
                     formatter,
@@ -191,6 +197,18 @@ pub struct GlowFile {
 pub struct SceneSaver;
 
 impl SceneSaver {
+    pub fn save_new(
+        scene: &Scene,
+        name: impl Into<String>,
+        path: impl AsRef<Path>,
+    ) -> Result<(), SceneFileError> {
+        let path = path.as_ref();
+        if path.exists() {
+            return Err(SceneFileError::AlreadyExists(path.to_path_buf()));
+        }
+        Self::save(scene, name, path)
+    }
+
     pub fn save(
         scene: &Scene,
         name: impl Into<String>,
@@ -1267,6 +1285,21 @@ mod tests {
         .err()
         .expect("save should reject a missing texture");
         assert!(error.to_string().contains("missing.png"));
+    }
+
+    #[test]
+    fn save_new_refuses_to_overwrite_an_existing_scene() {
+        let directory = tempdir().unwrap();
+        let path = directory.path().join("existing.scene.json");
+        let scene = Scene::new_main1();
+        SceneSaver::save(&scene, "Original", &path).unwrap();
+        let original = fs::read(&path).unwrap();
+
+        let error = SceneSaver::save_new(&scene, "Replacement", &path)
+            .err()
+            .expect("save_new should require overwrite confirmation");
+        assert!(matches!(error, SceneFileError::AlreadyExists(_)));
+        assert_eq!(fs::read(path).unwrap(), original);
     }
 
     fn scene_from_obj(path: &Path) -> Scene {
