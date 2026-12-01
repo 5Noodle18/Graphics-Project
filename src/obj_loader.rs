@@ -14,7 +14,7 @@ Wavefront provides more values such as ka, ks, and kd for shading but for now th
 
 use std::{collections::HashMap, error::Error, fs, path::Path};
 use glam::Vec3;
-use crate::{material::Material, polyMesh::PolyMesh, shape::Transform};
+use crate::{material::Material, poly_mesh::PolyMesh, shape::Transform};
 
 pub struct ObjLoader {
 
@@ -148,7 +148,9 @@ impl ObjLoader {
         }
 
         //we need to wrap with Ok(...) to let Rust know the read was succesful
-        Ok(PolyMesh::new_with_normals(transform, material, mesh_vertices, indices, mesh_normals))
+        let mut mesh = PolyMesh::new_with_normals(transform, material, mesh_vertices, indices, mesh_normals);
+        mesh.set_source_path(path.to_path_buf());
+        Ok(mesh)
     }
 
     //parses one face entry: "v", "v/vt", "v//vn", or "v/vt/vn"

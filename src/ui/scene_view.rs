@@ -3,7 +3,7 @@
 
 use eframe::egui::{self, ColorImage, Sense, TextureHandle, TextureOptions};
 
-use crate::{film::Film, shape::Shape};
+use crate::film::Film;
 use super::state::EditorState;
 
 pub struct SceneView {

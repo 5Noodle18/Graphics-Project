@@ -1,0 +1,203 @@
+{
+  "format": "graphics-project-scene",
+  "version": 1,
+  "name": "Suzanne Scene",
+  "render": {
+    "width": 1024,
+    "height": 768,
+    "sky_color": [
+      0.5294118,
+      0.80784315,
+      0.92156863,
+      1.0
+    ]
+  },
+  "textures": [],
+  "ambient_light": {
+    "color": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "intensity": 0.25
+  },
+  "lights": [
+    {
+      "id": "light-1",
+      "position": [
+        -3.0,
+        5.0,
+        4.0
+      ],
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "intensity": 0.8
+    }
+  ],
+  "cameras": [
+    {
+      "id": "camera-1",
+      "position": [
+        3.5,
+        2.5,
+        5.5
+      ],
+      "target": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "aspect_ratio": 1.3333334,
+      "vertical_fov_degrees": 45.0,
+      "viewplane_distance": 1.0
+    },
+    {
+      "id": "camera-2",
+      "position": [
+        -3.5,
+        2.5,
+        5.5
+      ],
+      "target": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "aspect_ratio": 1.3333334,
+      "vertical_fov_degrees": 45.0,
+      "viewplane_distance": 1.0
+    },
+    {
+      "id": "camera-3",
+      "position": [
+        0.0,
+        2.5,
+        -6.0
+      ],
+      "target": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "aspect_ratio": 1.3333334,
+      "vertical_fov_degrees": 45.0,
+      "viewplane_distance": 1.0
+    },
+    {
+      "id": "camera-4",
+      "position": [
+        0.0,
+        6.0,
+        5.5
+      ],
+      "target": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "aspect_ratio": 1.3333334,
+      "vertical_fov_degrees": 45.0,
+      "viewplane_distance": 1.0
+    }
+  ],
+  "preview_camera": {
+    "id": "preview-camera",
+    "position": [
+      3.5,
+      2.5,
+      5.5
+    ],
+    "target": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "aspect_ratio": 1.3333334,
+    "vertical_fov_degrees": 45.0,
+    "viewplane_distance": 1.0
+  },
+  "objects": [
+    {
+      "id": "object-1",
+      "geometry": {
+        "type": "mesh",
+        "source": {
+          "source": "external",
+          "path": "assets/models/object-1-75eaa5a7f7557287/suzanne.obj"
+        }
+      },
+      "transform": {
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_xyzw": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "material": {
+        "base_color": [
+          0.74509805,
+          0.60784316,
+          0.49019608,
+          1.0
+        ],
+        "diffuse": 1.0,
+        "specular": 0.3,
+        "blinn_phong": 32.0,
+        "emissive": false
+      }
+    },
+    {
+      "id": "object-2",
+      "geometry": {
+        "type": "plane"
+      },
+      "transform": {
+        "translation": [
+          0.0,
+          -1.0,
+          0.0
+        ],
+        "rotation_xyzw": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "material": {
+        "base_color": [
+          1.0,
+          0.99215686,
+          0.9607843,
+          1.0
+        ],
+        "diffuse": 1.0,
+        "specular": 0.0,
+        "blinn_phong": 1.0,
+        "emissive": false
+      }
+    }
+  ],
+  "glows": []
+}

@@ -11,6 +11,8 @@ Renderer will call get_ray_intersection_result(), but sources to interesect_loca
     world ray --(inverse matrix) --> local ray --> intersect_local() --> local hit --(normal matrix) --> world hit
  */
 
+use std::any::Any;
+
 use glam::{Vec3, Vec2, Quat, Mat3, Mat4};
 use crate::{ray::Ray, material::Material};
 
@@ -116,6 +118,8 @@ impl Clone for Box<dyn Shape> {
 
 //Send + Sync were added so that scenes can be handed to a render thread and cross-communicate between views
 pub trait Shape: ShapeClone + Send + Sync {
+    fn as_any(&self) -> &dyn Any;
+
     //getters for the types Shape holds
     fn get_transform(&self) -> &Transform;
     fn get_transform_mut(&mut self) -> &mut Transform;

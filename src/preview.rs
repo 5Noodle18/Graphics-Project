@@ -1,15 +1,14 @@
 use eframe::{egui::{self, ColorImage, TextureHandle, TextureOptions, Vec2}};
-use glam::Vec3;
-
-use crate::{color::Color, film::Film, scene::{Scene, WIDTH, HEIGHT}, render::Render};
-
-const SCENE_MAIN: usize = 0;
-const SCENE_CORNER: usize = 1;
-const SCENE_COMPARE: usize = 2;
-const SCENE_PYRAMID: usize = 3;
-const SCENE_SUZY: usize = 4;
-const SCENE_VASE: usize = 5;
-const SCENE_EARTH: usize = 6;
+use crate::{
+    color::Color,
+    film::Film,
+    render::Render,
+    scene::{Scene, HEIGHT, WIDTH},
+    scene_catalog::{
+        SCENE_COMPARE, SCENE_CORNER, SCENE_EARTH, SCENE_MAIN, SCENE_PYRAMID,
+        SCENE_SUZANNE as SCENE_SUZY, SCENE_VASE, SceneCatalog,
+    },
+};
 
 pub fn run(scene: Scene) -> eframe::Result<()> {
     let options = eframe::NativeOptions {
@@ -300,25 +299,14 @@ fn film_image(film: &Film) -> ColorImage {
 }
 
 fn scene_name(index: usize) -> &'static str {
-    match index {
-        0 => "Main Scene",
-        1 => "Corner Scene",
-        2 => "Comparison Scene",
-        3 => "Pyramid Scene",
-        4 => "Suzanne Scene",
-        5 => "Vase Scene",
-        _ => "Earth Scene",
-    }
+    SceneCatalog::name(index)
 }
 
 fn make_scene(index: usize) -> Scene {
-    match index {
-        0 => Scene::new_main1(),
-        1 => Scene::corner(Some(Vec3::new(-7.0, -2.0, -4.0))),
-        2 => Scene::comparison(),
-        3 => Scene::pyramid(),
-        4 => Scene::mesh_test(),
-        5 => Scene::mesh_vase(),
-        _ => Scene::earth(),
-    }
+    SceneCatalog::load(index).unwrap_or_else(|error| {
+        panic!(
+            "failed to load default scene '{}': {error}",
+            SceneCatalog::name(index)
+        )
+    })
 }

@@ -298,31 +298,31 @@ impl Scene {
             [0, 1, 2],
             [0, 2, 3],
         ];
-        let pyramid = crate::polyMesh::PolyMesh::new_with_triangles(
+        let pyramid = crate::poly_mesh::PolyMesh::new_with_triangles(
             crate::shape::Transform::new(Vec3::ZERO),
             pyramid_material,
             vertices,
             triangle_indices.clone(),
         );
-        let pyramid1 = crate::polyMesh::PolyMesh::new_with_triangles(
+        let pyramid1 = crate::poly_mesh::PolyMesh::new_with_triangles(
             crate::shape::Transform::new(Vec3::ZERO),
             pyramid_material,
             vertices1,
             triangle_indices.clone(),
         );
-        let pyramid2 = crate::polyMesh::PolyMesh::new_with_triangles(
+        let pyramid2 = crate::poly_mesh::PolyMesh::new_with_triangles(
             crate::shape::Transform::new(Vec3::ZERO),
             pyramid_material,
             vertices2,
             triangle_indices.clone(),
         );
-        let pyramid3= crate::polyMesh::PolyMesh::new_with_triangles(
+        let pyramid3= crate::poly_mesh::PolyMesh::new_with_triangles(
             crate::shape::Transform::new(Vec3::ZERO),
             pyramid_material,
             vertices3,
             triangle_indices.clone(),
         );
-        let pyramid4= crate::polyMesh::PolyMesh::new_with_triangles(
+        let pyramid4= crate::poly_mesh::PolyMesh::new_with_triangles(
             crate::shape::Transform::new(Vec3::ZERO),
             pyramid_material,
             vertices4,
@@ -531,7 +531,9 @@ impl Scene {
         //for positions, I imagine a curtain at depth around = n, where stars are randomly populated along the other axis
         let globe = Sphere::new(Vec3::ZERO, 1.5, earth_mat); 
         let sun = Sphere::new(Vec3::new(5.0, 30.0, -50.0), 8.0, sun_mat);
-        let mut rng = rand::rng();
+        // Keep the built-in preset reproducible so its checked-in scene file can
+        // be regenerated without producing unrelated diffs.
+        let mut rng = StdRng::seed_from_u64(0xEA47_5CE1);
         let mut scene_objects: Vec<Box<dyn Shape>> = Vec::with_capacity(201);
         scene_objects.push(Box::new(globe));
         scene_objects.push(Box::new(sun));

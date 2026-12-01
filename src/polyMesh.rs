@@ -10,6 +10,8 @@ Shape's get_ray...() passes a converted local ray.
 Triangle intersection logic remains untouched since it doesn't implement Shape.
  */
 
+use std::path::{Path, PathBuf};
+
 use glam::{Vec3};
 use crate::{material::Material, color::Color, shape::{Hit, Shape, Transform}};
 
@@ -354,9 +356,14 @@ pub struct PolyMesh {
     vertices_normals: Vec<Vec3>, //corresponding list for each vertex's normal
     triangle_indices: Vec<[usize; 3]>, //list of ints representing indices into vertices  i,j,k
     bvh: Option<BvhNode>,
+    source_path: Option<PathBuf>,
 }
 
 impl Shape for PolyMesh {
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+
     fn get_mat(&self) -> Material {
         self.material
     }
@@ -407,6 +414,7 @@ impl PolyMesh {
             triangle_indices: Vec::new(),
             vertices_normals: Vec::new(),
             bvh: None,
+            source_path: None,
         }
     }
 
@@ -420,6 +428,7 @@ impl PolyMesh {
             triangle_indices: indices,
             vertices_normals,
             bvh,
+            source_path: None,
         }
     }
 
@@ -432,6 +441,7 @@ impl PolyMesh {
             triangle_indices: indices,
             vertices_normals,
             bvh,
+            source_path: None,
         }
     }
 
@@ -488,6 +498,26 @@ impl PolyMesh {
     }
     pub fn get_color(&self) -> Color {
         self.material.get_color()
+    }
+
+    pub fn get_vertices(&self) -> &[Vec3] {
+        &self.vertices
+    }
+
+    pub fn get_vertex_normals(&self) -> &[Vec3] {
+        &self.vertices_normals
+    }
+
+    pub fn get_triangle_indices(&self) -> &[[usize; 3]] {
+        &self.triangle_indices
+    }
+
+    pub fn get_source_path(&self) -> Option<&Path> {
+        self.source_path.as_deref()
+    }
+
+    pub fn set_source_path(&mut self, source_path: PathBuf) {
+        self.source_path = Some(source_path);
     }
 }
 

@@ -1,19 +1,24 @@
 //Editor front-end. Owns the window layout (Scene : Object : Properties = 2 : 1 : 1) and nothing else.
 
-pub mod state;
-pub mod scene_view;
+pub mod camera_controller;
 pub mod object_view;
 pub mod properties_view;
-pub mod camera_controller;
+pub mod scene_view;
+pub mod state;
 
-use eframe::egui;
 use crate::scene::Scene;
-use state::{EditorState, scene_name, SCENE_COUNT};
-use scene_view::SceneView;
+use crate::scene_catalog::SceneEntry;
+use eframe::egui;
 use object_view::ObjectView;
 use properties_view::PropertiesView;
+use scene_view::SceneView;
+use state::EditorState;
 
-pub fn run(scene: Scene) -> eframe::Result<()> {
+pub fn run(
+    scene: Scene,
+    scene_catalog: Vec<SceneEntry>,
+    selected_scene: usize,
+) -> eframe::Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1280.0, 800.0])
@@ -25,7 +30,12 @@ pub fn run(scene: Scene) -> eframe::Result<()> {
         "Ray Tracer Editor",
         options,
         Box::new(move |creation_context| {
-            Ok(Box::new(EditorApp::new(creation_context, scene)))
+            Ok(Box::new(EditorApp::new(
+                creation_context,
+                scene,
+                scene_catalog,
+                selected_scene,
+            )))
         }),
     )
 }
@@ -38,8 +48,13 @@ struct EditorApp {
 }
 
 impl EditorApp {
-    fn new(creation_context: &eframe::CreationContext<'_>, scene: Scene) -> Self {
-        let state = EditorState::new(scene);
+    fn new(
+        creation_context: &eframe::CreationContext<'_>,
+        scene: Scene,
+        scene_catalog: Vec<SceneEntry>,
+        selected_scene: usize,
+    ) -> Self {
+        let state = EditorState::new(scene, scene_catalog, selected_scene);
         let scene_view = SceneView::new(&creation_context.egui_ctx, &state);
         let object_view = ObjectView::new(&creation_context.egui_ctx);
         Self {
@@ -55,14 +70,17 @@ impl EditorApp {
             ui.horizontal(|ui| {
                 let mut next_scene = self.state.selected_scene;
                 egui::ComboBox::from_label("Scene")
-                    .selected_text(scene_name(next_scene))
+                    .selected_text(self.state.current_scene_name())
                     .show_ui(ui, |ui| {
-                        for index in 0..SCENE_COUNT {
-                            ui.selectable_value(&mut next_scene, index, scene_name(index));
+                        for (index, entry) in self.state.scene_catalog.iter().enumerate() {
+                            ui.selectable_value(&mut next_scene, index, &entry.name);
                         }
                     });
                 if next_scene != self.state.selected_scene {
                     self.state.load_scene(next_scene);
+                }
+                if ui.button("Refresh Scenes").clicked() {
+                    self.state.refresh_scene_catalog();
                 }
 
                 let mut next_camera = self.state.selected_camera;
@@ -70,7 +88,11 @@ impl EditorApp {
                     .selected_text(format!("Camera {}", next_camera + 1))
                     .show_ui(ui, |ui| {
                         for index in 0..self.state.scene.cameras.len() {
-                            ui.selectable_value(&mut next_camera, index, format!("Camera {}", index + 1));
+                            ui.selectable_value(
+                                &mut next_camera,
+                                index,
+                                format!("Camera {}", index + 1),
+                            );
                         }
                     });
                 if next_camera != self.state.selected_camera {
@@ -100,7 +122,8 @@ impl eframe::App for EditorApp {
             .show(ctx, |ui| self.object_view.show(ui, &mut self.state));
 
         //Right half, bottom: PropertiesView takes whatever is left
-        egui::CentralPanel::default().show(ctx, |ui| self.properties_view.show(ui, &mut self.state));
+        egui::CentralPanel::default()
+            .show(ctx, |ui| self.properties_view.show(ui, &mut self.state));
 
         //Re-render AFTER every view has had its chance to flag a change this frame (no one-frame lag)
         self.object_view.refresh(&mut self.state);
