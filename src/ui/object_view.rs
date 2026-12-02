@@ -8,21 +8,30 @@ use eframe::egui::{self, TextureHandle, TextureOptions, ColorImage};
 use glam::{Vec3, Quat};
 use crate::{camera::Camera, color::Color, film::Film, light::Light, scene::Scene, shape::Shape, texture::TextureStore};
 
-use super::state::EditorState;
+use super::{
+    object_import::{ImportPoll, ObjectImporter},
+    state::EditorState,
+};
 
 const PREVIEW_SIZE: u32 = 240;
 
 pub struct ObjectView {
     film: Film,
     texture: TextureHandle, //not to be confused from any of my texture structs. This is from egui to paint literal images.
-    current_object: Option<usize> //the current object's index from state.selected_object --> state.scene.scene_objects
+    current_object: Option<usize>, //the current object's index from state.selected_object --> state.scene.scene_objects
+    importer: ObjectImporter,
 }
 
 impl ObjectView {
     pub fn new(ctx: &egui::Context) -> Self {
         let film = Film::new(240, 240);
         let texture = ctx.load_texture("object-view", film_image(&film), TextureOptions::NEAREST);
-        Self { film, texture, current_object: None }
+        Self {
+            film,
+            texture,
+            current_object: None,
+            importer: ObjectImporter::new(),
+        }
     }
 
     pub fn refresh(&mut self, state: &mut EditorState) -> bool {
@@ -50,8 +59,63 @@ impl ObjectView {
     }
 
     pub fn show(&mut self, ui: &mut egui::Ui, state: &mut EditorState) {
+        match self.importer.poll() {
+            ImportPoll::Idle => {}
+            ImportPoll::Pending => ui.ctx().request_repaint_after(std::time::Duration::from_millis(25)),
+            ImportPoll::Finished { path, result } => match result {
+                Ok(mesh) => {
+                    state.add_object(Box::new(mesh));
+                    state.object_status = Some(format!("Imported {}", path.display()));
+                }
+                Err(error) => state.object_status = Some(format!("Import failed: {error}")),
+            },
+            ImportPoll::WorkerFailed { path } => {
+                state.object_status = Some(format!(
+                    "Import worker stopped before loading {}",
+                    path.display()
+                ));
+            }
+        }
+
         ui.heading("Object View");
         ui.separator();
+
+        ui.horizontal(|ui| {
+            if ui
+                .add_enabled(!self.importer.is_pending(), egui::Button::new("Import OBJ"))
+                .clicked()
+            {
+                if let Some(path) = rfd::FileDialog::new()
+                    .add_filter("Wavefront OBJ", &["obj"])
+                    .pick_file()
+                {
+                    state.object_status = Some(format!("Importing {}...", path.display()));
+                    self.importer.start(path);
+                    ui.ctx().request_repaint();
+                }
+            }
+            if ui
+                .add_enabled(
+                    state.selected_object_index().is_some(),
+                    egui::Button::new("Remove Selected"),
+                )
+                .clicked()
+            {
+                state.remove_selected_object();
+                state.object_status = Some("Removed selected object. Undo is available.".to_string());
+            }
+        });
+
+        if !ui.ctx().wants_keyboard_input()
+            && ui.input(|input| input.key_pressed(egui::Key::Delete))
+            && state.remove_selected_object()
+        {
+            state.object_status = Some("Removed selected object. Undo is available.".to_string());
+        }
+
+        if let Some(status) = &state.object_status {
+            ui.label(status);
+        }
 
         match state.selected_object_index() {
             Some(index) => {

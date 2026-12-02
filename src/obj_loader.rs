@@ -1,176 +1,302 @@
-/*
-Create a routine that parses data from .obj files into the polyMesh struct.
-Wikipedia provides ready-enough documentation about Wavefront: https://en.wikipedia.org/wiki/Wavefront_.obj_file
-Essentially, we want to:
+use std::{
+    collections::HashMap,
+    error::Error,
+    fmt,
+    fs,
+    path::{Path, PathBuf},
+};
 
-    Read this value                   From this format                  Note:
-    vertices                           v   x       y       z
-    vertex normals                    vn   x       y       z            May need to normalize as they are not guaranteed unit vectors
-    triangle indices                   f  v1      v2      v3            This only specifies the vertex index
-    triangle indices + vertex normal   f  v1//vn1 v2//vn2 v3//vn3       This specifcies vertex index + vertex normal index
-
-Wavefront provides more values such as ka, ks, and kd for shading but for now the triangles are just fine.
-*/
-
-use std::{collections::HashMap, error::Error, fs, path::Path};
 use glam::Vec3;
+
 use crate::{material::Material, poly_mesh::PolyMesh, shape::Transform};
 
-pub struct ObjLoader {
-
+#[derive(Debug)]
+pub enum ObjLoadError {
+    Io {
+        path: PathBuf,
+        source: std::io::Error,
+    },
+    Parse {
+        path: PathBuf,
+        line: usize,
+        message: String,
+    },
 }
 
+impl ObjLoadError {
+    fn parse(path: &Path, line: usize, message: impl Into<String>) -> Self {
+        Self::Parse {
+            path: path.to_path_buf(),
+            line,
+            message: message.into(),
+        }
+    }
+}
+
+impl fmt::Display for ObjLoadError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Io { path, source } => {
+                write!(formatter, "failed to read OBJ '{}': {source}", path.display())
+            }
+            Self::Parse {
+                path,
+                line,
+                message,
+            } => write!(
+                formatter,
+                "invalid OBJ '{}' at line {line}: {message}",
+                path.display()
+            ),
+        }
+    }
+}
+
+impl Error for ObjLoadError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::Io { source, .. } => Some(source),
+            Self::Parse { .. } => None,
+        }
+    }
+}
+
+pub struct ObjLoader;
+
 impl ObjLoader {
+    pub fn load_model(path: &Path) -> Result<PolyMesh, ObjLoadError> {
+        let contents = fs::read_to_string(path).map_err(|source| ObjLoadError::Io {
+            path: path.to_path_buf(),
+            source,
+        })?;
+        Self::parse(path, &contents)
+    }
 
-    pub fn load_model(path: &Path) -> Result<PolyMesh, Box<dyn Error>> { //needs to be Result as path is likely to cause runtime error
-        //Goal: call polyMesh.new_with_normals() which requires transform, material, vertices, indices, and vertices_normals
-        // The latter 3 must be parsed from the .obj
-        // .obj files will be called from a folder /models/example.obj which sits at root along with /src, /render, etc.
-            //Default 2 arguments
-        let transform = Transform::new(Vec3::ZERO);
-        let material = Material::new_default();
+    fn parse(path: &Path, contents: &str) -> Result<PolyMesh, ObjLoadError> {
+        let mut positions = Vec::new();
+        let mut source_normals = Vec::new();
+        let mut mesh_vertices = Vec::new();
+        let mut mesh_normals = Vec::new();
+        let mut generated_normal = Vec::new();
+        let mut indices = Vec::new();
+        let mut unique: HashMap<(usize, Option<usize>), usize> = HashMap::new();
 
-            //TODO: parse last 3
-        //vertices and vertices_normals hold the RAW lists exactly as they appear in the file
-        let mut vertices: Vec<Vec3> = vec![];
-        let mut indices: Vec<[usize; 3]> = [].to_vec(); //these index into mesh_vertices / mesh_normals below, not the raw lists
-        let mut vertices_normals: Vec<Vec3> = vec![];
-
-        //the file's v list and vn list are NOT guaranteed to line up (a cube has 8 v but 6 vn), so we rebuild
-        //a pair of lists that are in sync: every unique (v, vn) combo used by a face becomes its own vertex
-        let mut mesh_vertices: Vec<Vec3> = vec![];
-        let mut mesh_normals: Vec<Vec3> = vec![];
-        let mut unique: HashMap<(usize, Option<usize>), usize> = HashMap::new(); //(v, vn) -> index in mesh lists
-        let mut generated: Vec<bool> = vec![]; //true if this mesh vertex had no vn in the file, so we generate one later
-
-        //read the literal file itself
-        let file_contents = fs::read_to_string(path)?; //this is why Result was needed
-
-        //split by header: v, vn, f     and retrieve fields x y z
-        for line in file_contents.lines() {
+        for (line_index, source_line) in contents.lines().enumerate() {
+            let line_number = line_index + 1;
+            let line = source_line.split('#').next().unwrap_or_default().trim();
+            if line.is_empty() {
+                continue;
+            }
             let mut fields = line.split_whitespace();
-
-            match fields.next() { //which header is this current line
-                Some("v") => {  //fields are f32, f32, f32
-                    let mut x: f32 = 0.0;
-                    let mut y: f32 = 0.0;
-                    let mut z: f32 = 0.0;
-                    //retrieve the literal strings from the line, and then parse each
-                    if let (Some(x_str), Some(y_str), Some(z_str)) = (fields.next(), fields.next(), fields.next()) {
-                        x = x_str.parse().unwrap_or(0.0);
-                        y = y_str.parse().unwrap_or(0.0);
-                        z = z_str.parse().unwrap_or(0.0);
-                    }
-                    //create the vec3
-                    let vertex: Vec3 = Vec3 {
-                        x,
-                        y,
-                        z
-                    };
-                    //add to vertex list
-                    vertices.push(vertex); 
-                }
-                Some("vn") => { //fields are f32, f32, f32
-                    let mut x: f32 = 0.0;
-                    let mut y: f32 = 0.0;
-                    let mut z: f32 = 0.0;
-                    //retrieve the literal strings from the line, and then parse each
-                    if let (Some(x_str), Some(y_str), Some(z_str)) = (fields.next(), fields.next(), fields.next()) {
-                        x = x_str.parse().unwrap_or(0.0);
-                        y = y_str.parse().unwrap_or(0.0);
-                        z = z_str.parse().unwrap_or(0.0);
-                    }
-                    //create the vec3
-                    let vertex: Vec3 = Vec3 {
-                        x,
-                        y,
-                        z
-                    };
-                    //add to vertex list
-                    vertices_normals.push(vertex); 
-                }
-                Some("f") => { //fields can be v1, v1/vt1, v1//vn1, or v1/vt1/vn1 ==> we only care about v and vn (no texture mapping yet)
-                    //retrieve every corner on the line: 3 for a triangle, 4+ for quads/ngons
-                    let mut face: Vec<(usize, Option<usize>)> = vec![];
-                    for token in fields {
-                        match Self::parse_face_vertex(token) {
-                            Some(corner) => face.push(corner),  //if helper actually returns
-                            None => return Err(format!("bad face entry '{}'", token).into()),
-                        }
+            match fields.next() {
+                Some("v") => positions.push(parse_vec3(path, line_number, fields)?),
+                Some("vn") => source_normals.push(parse_vec3(path, line_number, fields)?),
+                Some("f") => {
+                    let tokens = fields.collect::<Vec<_>>();
+                    if tokens.len() < 3 {
+                        return Err(ObjLoadError::parse(
+                            path,
+                            line_number,
+                            "a face must contain at least three vertices",
+                        ));
                     }
 
-                    //turn each corner into an index into the mesh lists, creating a new mesh vertex if this (v, vn) combo is new
-                    let mut corner_ids: Vec<usize> = vec![];
-                    for (v, vn) in face {
-                        let id = match unique.get(&(v, vn)) {
-                            Some(&existing) => existing, //already built this exact corner, reuse it
-                            None => {
-                                let position = *vertices.get(v).ok_or("face references a vertex that does not exist")?;
-                                let normal = match vn {
-                                    Some(n) => *vertices_normals.get(n).ok_or("face references a normal that does not exist")?,
-                                    None => Vec3::ZERO, //placeholder, generated after the loop
-                                };
-                                mesh_vertices.push(position);
-                                mesh_normals.push(normal);
-                                generated.push(vn.is_none());
-                                let new_id = mesh_vertices.len() - 1;
-                                unique.insert((v, vn), new_id);
-                                new_id
-                            }
+                    let mut corners = Vec::with_capacity(tokens.len());
+                    for token in tokens {
+                        corners.push(parse_face_vertex(
+                            path,
+                            line_number,
+                            token,
+                            positions.len(),
+                            source_normals.len(),
+                        )?);
+                    }
+
+                    let mut corner_ids = Vec::with_capacity(corners.len());
+                    for (position_index, normal_index) in corners {
+                        let key = (position_index, normal_index);
+                        let id = if let Some(&existing) = unique.get(&key) {
+                            existing
+                        } else {
+                            let position = positions[position_index];
+                            let normal = normal_index
+                                .map(|index| source_normals[index])
+                                .unwrap_or(Vec3::ZERO);
+                            mesh_vertices.push(position);
+                            mesh_normals.push(normal);
+                            generated_normal.push(normal_index.is_none());
+                            let id = mesh_vertices.len() - 1;
+                            unique.insert(key, id);
+                            id
                         };
                         corner_ids.push(id);
                     }
 
-                    //fan triangulation: (0,1,2), (0,2,3), (0,3,4), ... a triangle just produces (0,1,2)
-                    for i in 1..corner_ids.len().saturating_sub(1) {
-                        indices.push([corner_ids[0], corner_ids[i], corner_ids[i + 1]]);
+                    for index in 1..corner_ids.len() - 1 {
+                        indices.push([corner_ids[0], corner_ids[index], corner_ids[index + 1]]);
                     }
                 }
-                _ => {} //default cause is ignored
+                _ => {}
             }
         }
 
-        //some corners had no vn in the file, so build smooth normals for them by summing the normals of every face touching that vertex
-        for tri in &indices {
-            let [a, b, c] = *tri;
-            //cross product length scales with triangle area, so bigger faces naturally count for more
-            let face_normal = (mesh_vertices[b] - mesh_vertices[a]).cross(mesh_vertices[c] - mesh_vertices[a]);
-            for &i in tri {
-                if generated[i] {
-                    mesh_normals[i] += face_normal;
+        if positions.is_empty() {
+            return Err(ObjLoadError::parse(path, 0, "the file contains no vertices"));
+        }
+        if indices.is_empty() {
+            return Err(ObjLoadError::parse(
+                path,
+                0,
+                "the file contains no renderable faces",
+            ));
+        }
+
+        for &[a, b, c] in &indices {
+            let face_normal =
+                (mesh_vertices[b] - mesh_vertices[a]).cross(mesh_vertices[c] - mesh_vertices[a]);
+            for vertex_index in [a, b, c] {
+                if generated_normal[vertex_index] {
+                    mesh_normals[vertex_index] += face_normal;
                 }
             }
         }
-
-        //vn values are not guaranteed to be unit vectors, so normalize everything (also finishes the generated ones)
-        for normal in mesh_normals.iter_mut() {
+        for normal in &mut mesh_normals {
             *normal = normal.normalize_or_zero();
         }
 
-        //we need to wrap with Ok(...) to let Rust know the read was succesful
-        let mut mesh = PolyMesh::new_with_normals(transform, material, mesh_vertices, indices, mesh_normals);
+        let mut mesh = PolyMesh::new_with_normals(
+            Transform::new(Vec3::ZERO),
+            Material::new_default(),
+            mesh_vertices,
+            indices,
+            mesh_normals,
+        );
         mesh.set_source_path(path.to_path_buf());
         Ok(mesh)
     }
+}
 
-    //parses one face entry: "v", "v/vt", "v//vn", or "v/vt/vn"
-    //returns (vertex index, optional normal index), both converted from the file's 1-based to 0-based
-    fn parse_face_vertex(token: &str) -> Option<(usize, Option<usize>)> {
-        let mut parts = token.split('/');
+fn parse_vec3<'a>(
+    path: &Path,
+    line: usize,
+    mut fields: impl Iterator<Item = &'a str>,
+) -> Result<Vec3, ObjLoadError> {
+    let mut component = |name: &str| -> Result<f32, ObjLoadError> {
+        let value = fields
+            .next()
+            .ok_or_else(|| ObjLoadError::parse(path, line, format!("missing {name} component")))?
+            .parse::<f32>()
+            .map_err(|_| ObjLoadError::parse(path, line, format!("invalid {name} component")))?;
+        if !value.is_finite() {
+            return Err(ObjLoadError::parse(
+                path,
+                line,
+                format!("{name} component must be finite"),
+            ));
+        }
+        Ok(value)
+    };
+    Ok(Vec3::new(component("x")?, component("y")?, component("z")?))
+}
 
-        //first piece is always the vertex index
-        let v: usize = parts.next()?.parse().ok()?;
-        let v = v.checked_sub(1)?; //1-based -> 0-based (also rejects 0)
+fn parse_face_vertex(
+    path: &Path,
+    line: usize,
+    token: &str,
+    position_count: usize,
+    normal_count: usize,
+) -> Result<(usize, Option<usize>), ObjLoadError> {
+    let mut parts = token.split('/');
+    let position = resolve_index(
+        path,
+        line,
+        parts.next().unwrap_or_default(),
+        position_count,
+        "vertex",
+    )?;
+    let _texture = parts.next();
+    let normal = match parts.next() {
+        Some(value) if !value.is_empty() => Some(resolve_index(
+            path,
+            line,
+            value,
+            normal_count,
+            "normal",
+        )?),
+        _ => None,
+    };
+    if parts.next().is_some() {
+        return Err(ObjLoadError::parse(
+            path,
+            line,
+            format!("face entry '{token}' has too many index fields"),
+        ));
+    }
+    Ok((position, normal))
+}
 
-        //second piece is vt, which we skip (it is empty in the v//vn case)
-        let _vt = parts.next();
+fn resolve_index(
+    path: &Path,
+    line: usize,
+    value: &str,
+    count: usize,
+    kind: &str,
+) -> Result<usize, ObjLoadError> {
+    let raw = value.parse::<i64>().map_err(|_| {
+        ObjLoadError::parse(path, line, format!("invalid {kind} index '{value}'"))
+    })?;
+    let resolved = match raw.cmp(&0) {
+        std::cmp::Ordering::Greater => raw - 1,
+        std::cmp::Ordering::Less => count as i64 + raw,
+        std::cmp::Ordering::Equal => {
+            return Err(ObjLoadError::parse(
+                path,
+                line,
+                format!("{kind} index 0 is invalid"),
+            ));
+        }
+    };
+    if resolved < 0 || resolved >= count as i64 {
+        return Err(ObjLoadError::parse(
+            path,
+            line,
+            format!("{kind} index {raw} is out of range for {count} entries"),
+        ));
+    }
+    Ok(resolved as usize)
+}
 
-        //third piece, if it exists and isn't empty, is vn
-        let vn = match parts.next() {
-            Some(s) if !s.is_empty() => Some(s.parse::<usize>().ok()?.checked_sub(1)?),
-            _ => None,
-        };
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-        Some((v, vn))
+    #[test]
+    fn loads_ngon_and_negative_indices() {
+        let source = "\
+v -1 0 -1
+v 1 0 -1
+v 1 0 1
+v -1 0 1
+f -4 -3 -2 -1
+";
+        let mesh = ObjLoader::parse(Path::new("quad.obj"), source).unwrap();
+        assert_eq!(mesh.get_vertices().len(), 4);
+        assert_eq!(mesh.get_triangle_indices().len(), 2);
+        assert_eq!(mesh.get_source_path(), Some(Path::new("quad.obj")));
+    }
+
+    #[test]
+    fn reports_line_for_malformed_vertex() {
+        let error = ObjLoader::parse(Path::new("bad.obj"), "v 1 nope 3\n")
+            .expect_err("invalid coordinates should fail");
+        assert!(error.to_string().contains("line 1"));
+        assert!(error.to_string().contains("invalid y"));
+    }
+
+    #[test]
+    fn rejects_face_with_too_few_vertices() {
+        let error = ObjLoader::parse(Path::new("bad.obj"), "v 0 0 0\nf 1 1\n")
+            .expect_err("short faces should fail");
+        assert!(error.to_string().contains("at least three"));
     }
 }

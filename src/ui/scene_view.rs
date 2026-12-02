@@ -48,7 +48,7 @@ impl SceneView {
 
         //camera navigation
         if state.editor_camera.handle_input(ui, &response) {
-            state.needs_preview_render = true;
+            state.mark_camera_changed();
         }
 
         //F = focus the selected object (egui only treats a release without drag as a click, so this doesn't fight orbiting)
@@ -57,7 +57,7 @@ impl SceneView {
                 let transform = state.scene.scene_objects[index].get_transform();
                 let size = transform.get_scale().max_element();
                 state.editor_camera.focus(transform.get_translation(), (size * 4.0).max(2.0));
-                state.needs_preview_render = true;
+                state.mark_camera_changed();
             }
         }
 

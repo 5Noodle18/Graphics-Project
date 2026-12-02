@@ -38,6 +38,20 @@ pub struct Scene {
     pub glows: Vec<Glow>,
 }
 
+#[derive(Clone)]
+pub struct SceneSnapshot {
+    ambient_light: Light,
+    scene_lights: Vec<Light>,
+    scene_objects: Vec<Box<dyn Shape>>,
+    sky_color: Color,
+    cameras: Vec<Camera>,
+    preview_cam: Camera,
+    render_width: u32,
+    render_height: u32,
+    textures: TextureStore,
+    glows: Vec<Glow>,
+}
+
 impl Clone for Scene {
     fn clone(&self) -> Self {
         Self {
@@ -56,6 +70,33 @@ impl Clone for Scene {
 }
 
 impl Scene {
+
+    pub fn snapshot(&self) -> SceneSnapshot {
+        SceneSnapshot {
+            ambient_light: self.ambient_light,
+            scene_lights: self.scene_lights.clone(),
+            scene_objects: self.scene_objects.clone(),
+            sky_color: self.sky_color,
+            cameras: self.cameras.clone(),
+            preview_cam: self.preview_cam,
+            render_width: self.film.get_width(),
+            render_height: self.film.get_height(),
+            textures: self.textures.clone(),
+            glows: self.glows.clone(),
+        }
+    }
+
+    pub fn restore(&mut self, snapshot: SceneSnapshot) {
+        self.ambient_light = snapshot.ambient_light;
+        self.scene_lights = snapshot.scene_lights;
+        self.scene_objects = snapshot.scene_objects;
+        self.sky_color = snapshot.sky_color;
+        self.cameras = snapshot.cameras;
+        self.preview_cam = snapshot.preview_cam;
+        self.film = Film::new(snapshot.render_width, snapshot.render_height);
+        self.textures = snapshot.textures;
+        self.glows = snapshot.glows;
+    }
 
     pub fn new(ambient_light: Light, scene_lights: Vec<Light>, scene_objects: Vec<Box<dyn Shape>>,
         sky_color: Color, cameras: Vec<Camera>, preview_cam: Camera, film: Film) -> Self {

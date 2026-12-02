@@ -3,10 +3,12 @@
 use std::path::{Path, PathBuf};
 
 use super::camera_controller::CameraController;
+use super::history::{EditKey, EditorHistory, EditorSnapshot};
 use crate::{
     scene::Scene,
     scene_catalog::{SceneCatalog, SceneEntry},
     scene_file::{SceneFileError, SceneLoader},
+    shape::Shape,
 };
 
 pub struct EditorState {
@@ -24,6 +26,9 @@ pub struct EditorState {
     pub scene_load_path: String,
     pub scene_file_status: Option<String>,
     pub pending_scene_overwrite: Option<PathBuf>,
+    pub object_status: Option<String>,
+    pub render_revision: u64,
+    history: EditorHistory,
 }
 
 impl EditorState {
@@ -45,7 +50,94 @@ impl EditorState {
             scene_load_path: "scenes/default/earth.scene.json".to_string(),
             scene_file_status: None,
             pending_scene_overwrite: None,
+            object_status: None,
+            render_revision: 0,
+            history: EditorHistory::default(),
         }
+    }
+
+    fn editor_snapshot(&self) -> EditorSnapshot {
+        EditorSnapshot::capture(&self.scene, self.selected_object, self.selected_light)
+    }
+
+    pub fn begin_scene_edit(&mut self, key: EditKey) {
+        let snapshot = self.editor_snapshot();
+        self.history.checkpoint(key, snapshot);
+    }
+
+    pub fn finish_scene_edit(&mut self) {
+        self.history.finish_edit();
+    }
+
+    pub fn mark_scene_changed(&mut self) {
+        self.needs_preview_render = true;
+        self.object_dirty = true;
+        self.render_revision = self.render_revision.wrapping_add(1);
+    }
+
+    pub fn mark_camera_changed(&mut self) {
+        self.needs_preview_render = true;
+        self.render_revision = self.render_revision.wrapping_add(1);
+    }
+
+    pub fn can_undo(&self) -> bool {
+        self.history.can_undo()
+    }
+
+    pub fn can_redo(&self) -> bool {
+        self.history.can_redo()
+    }
+
+    pub fn undo(&mut self) -> bool {
+        let current = self.editor_snapshot();
+        let Some(snapshot) = self.history.undo(current) else {
+            return false;
+        };
+        snapshot.restore(
+            &mut self.scene,
+            &mut self.selected_object,
+            &mut self.selected_light,
+        );
+        self.mark_scene_changed();
+        true
+    }
+
+    pub fn redo(&mut self) -> bool {
+        let current = self.editor_snapshot();
+        let Some(snapshot) = self.history.redo(current) else {
+            return false;
+        };
+        snapshot.restore(
+            &mut self.scene,
+            &mut self.selected_object,
+            &mut self.selected_light,
+        );
+        self.mark_scene_changed();
+        true
+    }
+
+    pub fn add_object(&mut self, object: Box<dyn Shape>) {
+        let snapshot = self.editor_snapshot();
+        self.history.checkpoint_discrete(snapshot);
+        self.scene.scene_objects.push(object);
+        self.selected_object = Some(self.scene.scene_objects.len() - 1);
+        self.mark_scene_changed();
+    }
+
+    pub fn remove_selected_object(&mut self) -> bool {
+        let Some(index) = self.selected_object_index() else {
+            return false;
+        };
+        let snapshot = self.editor_snapshot();
+        self.history.checkpoint_discrete(snapshot);
+        self.scene.scene_objects.remove(index);
+        self.selected_object = if self.scene.scene_objects.is_empty() {
+            None
+        } else {
+            Some(index.min(self.scene.scene_objects.len() - 1))
+        };
+        self.mark_scene_changed();
+        true
     }
 
     pub fn current_scene_name(&self) -> &str {
@@ -147,7 +239,7 @@ impl EditorState {
     pub fn select_camera(&mut self, index: usize) {
         self.selected_camera = index;
         self.editor_camera = CameraController::from_camera(&self.scene.cameras[index]);
-        self.needs_preview_render = true;
+        self.mark_camera_changed();
     }
 
     pub fn selected_object_index(&self) -> Option<usize> {
@@ -162,8 +254,8 @@ impl EditorState {
             CameraController::from_camera(&self.scene.cameras[self.selected_camera]);
         self.selected_object = None;
         self.selected_light = 0;
-        self.needs_preview_render = true;
-        self.object_dirty = true;
+        self.history.clear();
+        self.mark_scene_changed();
     }
 }
 
@@ -235,6 +327,7 @@ fn resolve_input_path(path: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sphere::Sphere;
     use tempfile::tempdir;
 
     #[test]
@@ -260,5 +353,25 @@ mod tests {
         let scene_path = directory.path().join("example.scene.json");
         std::fs::write(&scene_path, "{}").unwrap();
         assert_eq!(resolve_scene_file(directory.path()).unwrap(), scene_path);
+    }
+
+    #[test]
+    fn object_lifecycle_round_trips_through_undo_and_redo() {
+        let scene = Scene::new_main1();
+        let original_count = scene.scene_objects.len();
+        let mut state = EditorState::new(scene, Vec::new(), 0);
+
+        state.add_object(Box::new(Sphere::new_default()));
+        assert_eq!(state.scene.scene_objects.len(), original_count + 1);
+        assert_eq!(state.selected_object, Some(original_count));
+        assert!(state.undo());
+        assert_eq!(state.scene.scene_objects.len(), original_count);
+        assert!(state.redo());
+        assert_eq!(state.scene.scene_objects.len(), original_count + 1);
+
+        assert!(state.remove_selected_object());
+        assert_eq!(state.scene.scene_objects.len(), original_count);
+        assert!(state.undo());
+        assert_eq!(state.scene.scene_objects.len(), original_count + 1);
     }
 }

@@ -1,7 +1,9 @@
 //Editor front-end. Owns the window layout (Scene : Object : Properties = 2 : 1 : 1) and nothing else.
 
 pub mod camera_controller;
+pub mod history;
 pub mod object_view;
+pub mod object_import;
 pub mod properties_view;
 pub mod scene_view;
 pub mod state;
@@ -83,6 +85,20 @@ impl EditorApp {
                     self.state.refresh_scene_catalog();
                 }
 
+                ui.separator();
+                if ui
+                    .add_enabled(self.state.can_undo(), egui::Button::new("Undo"))
+                    .clicked()
+                {
+                    self.state.undo();
+                }
+                if ui
+                    .add_enabled(self.state.can_redo(), egui::Button::new("Redo"))
+                    .clicked()
+                {
+                    self.state.redo();
+                }
+
                 let mut next_camera = self.state.selected_camera;
                 egui::ComboBox::from_label("Snap to camera")
                     .selected_text(format!("Camera {}", next_camera + 1))
@@ -105,6 +121,24 @@ impl EditorApp {
 
 impl eframe::App for EditorApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if !ctx.wants_keyboard_input() {
+            let undo = ctx.input(|input| {
+                input.modifiers.command
+                    && !input.modifiers.shift
+                    && input.key_pressed(egui::Key::Z)
+            });
+            let redo = ctx.input(|input| {
+                input.modifiers.command
+                    && ((input.modifiers.shift && input.key_pressed(egui::Key::Z))
+                        || input.key_pressed(egui::Key::Y))
+            });
+            if undo {
+                self.state.undo();
+            } else if redo {
+                self.state.redo();
+            }
+        }
+
         self.toolbar(ctx);
 
         //Left half: SceneView
@@ -128,5 +162,9 @@ impl eframe::App for EditorApp {
         //Re-render AFTER every view has had its chance to flag a change this frame (no one-frame lag)
         self.object_view.refresh(&mut self.state);
         self.scene_view.refresh(&mut self.state);
+
+        if !ctx.input(|input| input.pointer.any_down()) {
+            self.state.finish_scene_edit();
+        }
     }
 }
