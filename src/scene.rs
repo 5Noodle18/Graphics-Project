@@ -38,6 +38,23 @@ pub struct Scene {
     pub glows: Vec<Glow>,
 }
 
+impl Clone for Scene {
+    fn clone(&self) -> Self {
+        Self {
+            ambient_light: self.ambient_light,
+            scene_lights: self.scene_lights.clone(),
+            scene_objects: self.scene_objects.clone(),
+            sky_color: self.sky_color,
+            cameras: self.cameras.clone(),
+            preview_cam: self.preview_cam,
+            // Film pixels are derived output. Snapshots retain only render dimensions.
+            film: Film::new(self.film.get_width(), self.film.get_height()),
+            textures: self.textures.clone(),
+            glows: self.glows.clone(),
+        }
+    }
+}
+
 impl Scene {
 
     pub fn new(ambient_light: Light, scene_lights: Vec<Light>, scene_objects: Vec<Box<dyn Shape>>,

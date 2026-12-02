@@ -2,7 +2,7 @@
 // The KEY IDEA is to load it into memory ONCE and provide a layer of abstraction (ID)
 // so other things can POINT to it
 
-use std::path::{Path, PathBuf};
+use std::{path::{Path, PathBuf}, sync::Arc};
 use image::RgbImage;
 use crate::color::Color;
 
@@ -10,8 +10,9 @@ use crate::color::Color;
 pub struct TextureId(usize);    //basically an enum to represent an integer only for texture Id'ing
 
 //basically, a texture is the image itself
+#[derive(Clone)]
 pub struct Texture { 
-    img: RgbImage,
+    img: Arc<RgbImage>,
     source_path: Option<PathBuf>,
 }
 
@@ -19,7 +20,7 @@ impl Texture {
     //this gets called only ONCE
     pub fn load(path: &Path) -> Result<Self, image::ImageError> {
         Ok(Texture { 
-            img: image::open(path)?.to_rgb8(),
+            img: Arc::new(image::open(path)?.to_rgb8()),
             source_path: Some(path.to_path_buf()),
         })
     }
@@ -48,7 +49,7 @@ impl Texture {
 }
 
 //struct to manage multiple textures. This gets used in Scene.rs
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct TextureStore { 
     textures: Vec<Texture> 
 }

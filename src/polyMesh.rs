@@ -10,10 +10,10 @@ Shape's get_ray...() passes a converted local ray.
 Triangle intersection logic remains untouched since it doesn't implement Shape.
  */
 
-use std::path::{Path, PathBuf};
+use std::{path::{Path, PathBuf}, sync::Arc};
 
 use glam::{Vec3};
-use crate::{material::Material, color::Color, shape::{Hit, Shape, Transform}};
+use crate::{material::Material, color::Color, shape::{Bounds3, Hit, Shape, Transform}};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Aabb {
@@ -348,14 +348,38 @@ impl Triangle {
     }
 }
 
+#[derive(Debug)]
+struct MeshGeometry {
+    vertices: Vec<Vec3>,
+    vertex_normals: Vec<Vec3>,
+    triangle_indices: Vec<[usize; 3]>,
+    bvh: Option<BvhNode>,
+    bounds: Option<Bounds3>,
+}
+
+impl MeshGeometry {
+    fn new(
+        vertices: Vec<Vec3>,
+        triangle_indices: Vec<[usize; 3]>,
+        vertex_normals: Vec<Vec3>,
+    ) -> Self {
+        let bvh = BvhNode::build(&vertices, &triangle_indices);
+        let bounds = Bounds3::from_points(&vertices);
+        Self {
+            vertices,
+            vertex_normals,
+            triangle_indices,
+            bvh,
+            bounds,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct PolyMesh {
     transform: Transform,
     material: Material,
-    vertices: Vec<Vec3>, //list of Vec3's representing LOCAL space           x,y,z
-    vertices_normals: Vec<Vec3>, //corresponding list for each vertex's normal
-    triangle_indices: Vec<[usize; 3]>, //list of ints representing indices into vertices  i,j,k
-    bvh: Option<BvhNode>,
+    geometry: Arc<MeshGeometry>,
     source_path: Option<PathBuf>,
 }
 
@@ -383,7 +407,7 @@ impl Shape for PolyMesh {
     fn intersect_local(&self, ray: crate::ray::Ray) -> Option<Hit> {
         let mut min_hit: Option<(usize, TriangleHit)> = None;
         let mut min_t = f32::INFINITY;
-        if let Some(bvh) = &self.bvh {
+        if let Some(bvh) = &self.geometry.bvh {
             bvh.closest_hit(self, ray, &mut min_t, &mut min_hit);
         }
 
@@ -403,6 +427,10 @@ impl Shape for PolyMesh {
             mat: hit_mat,
         })
     }
+
+    fn local_bounds(&self) -> Option<Bounds3> {
+        self.geometry.bounds
+    }
 }
 
 impl PolyMesh {
@@ -410,52 +438,41 @@ impl PolyMesh {
         PolyMesh {
             transform,
             material,
-            vertices: Vec::new(),
-            triangle_indices: Vec::new(),
-            vertices_normals: Vec::new(),
-            bvh: None,
+            geometry: Arc::new(MeshGeometry::new(Vec::new(), Vec::new(), Vec::new())),
             source_path: None,
         }
     }
 
     pub fn new_with_triangles(transform: Transform, material: Material, vertices: Vec<Vec3>, indices: Vec<[usize; 3]>) -> Self {
         let vertices_normals = Self::calculate_vertex_normals(&vertices, &indices);
-        let bvh = BvhNode::build(&vertices, &indices);
         PolyMesh {
             transform,
             material,
-            vertices,
-            triangle_indices: indices,
-            vertices_normals,
-            bvh,
+            geometry: Arc::new(MeshGeometry::new(vertices, indices, vertices_normals)),
             source_path: None,
         }
     }
 
     pub fn new_with_normals(transform: Transform, material: Material, vertices: Vec<Vec3>, indices: Vec<[usize; 3]>, vertices_normals: Vec<Vec3>) -> Self {
-        let bvh = BvhNode::build(&vertices, &indices);
         PolyMesh {
             transform,
             material,
-            vertices,
-            triangle_indices: indices,
-            vertices_normals,
-            bvh,
+            geometry: Arc::new(MeshGeometry::new(vertices, indices, vertices_normals)),
             source_path: None,
         }
     }
 
     fn triangle_at(&self, triangle_index: usize) -> Option<Triangle> {
-        let index_set = self.triangle_indices.get(triangle_index)?;
+        let index_set = self.geometry.triangle_indices.get(triangle_index)?;
         let (&a, &b, &c) = (
-            self.vertices.get(index_set[0])?,
-            self.vertices.get(index_set[1])?,
-            self.vertices.get(index_set[2])?,
+            self.geometry.vertices.get(index_set[0])?,
+            self.geometry.vertices.get(index_set[1])?,
+            self.geometry.vertices.get(index_set[2])?,
         );
         let (&normal_a, &normal_b, &normal_c) = (
-            self.vertices_normals.get(index_set[0])?,
-            self.vertices_normals.get(index_set[1])?,
-            self.vertices_normals.get(index_set[2])?,
+            self.geometry.vertex_normals.get(index_set[0])?,
+            self.geometry.vertex_normals.get(index_set[1])?,
+            self.geometry.vertex_normals.get(index_set[2])?,
         );
 
         Some(Triangle::with_normals(
@@ -501,15 +518,15 @@ impl PolyMesh {
     }
 
     pub fn get_vertices(&self) -> &[Vec3] {
-        &self.vertices
+        &self.geometry.vertices
     }
 
     pub fn get_vertex_normals(&self) -> &[Vec3] {
-        &self.vertices_normals
+        &self.geometry.vertex_normals
     }
 
     pub fn get_triangle_indices(&self) -> &[[usize; 3]] {
-        &self.triangle_indices
+        &self.geometry.triangle_indices
     }
 
     pub fn get_source_path(&self) -> Option<&Path> {
@@ -780,7 +797,7 @@ mod tests {
     fn linear_mesh_hit(mesh: &PolyMesh, ray: Ray) -> Option<TriangleHit> {
         let mut closest_t = f32::INFINITY;
         let mut closest_hit = None;
-        for triangle_index in 0..mesh.triangle_indices.len() {
+        for triangle_index in 0..mesh.get_triangle_indices().len() {
             let Some(triangle) = mesh.triangle_at(triangle_index) else {
                 continue;
             };
@@ -799,7 +816,7 @@ mod tests {
     #[ignore = "release-mode performance benchmark"]
     fn benchmark_vase_bvh_against_linear_scan() {
         let mesh = ObjLoader::load_model(Path::new("models/vase.obj")).unwrap();
-        let bounds = mesh.bvh.as_ref().unwrap().bounds;
+        let bounds = mesh.geometry.bvh.as_ref().unwrap().bounds;
         let extent = bounds.max - bounds.min;
         let ray_origin_z = bounds.min.z - extent.z.max(1.0);
         let mut rays = Vec::with_capacity(256 * 192);
@@ -856,7 +873,7 @@ mod tests {
         assert!((bvh_checksum - linear_checksum).abs() < 1.0e-3);
         println!(
             "vase: {} triangles, {} rays, linear {:?}, BVH {:?}, {:.1}x speedup",
-            mesh.triangle_indices.len(),
+            mesh.get_triangle_indices().len(),
             rays.len(),
             linear_best,
             bvh_best,
