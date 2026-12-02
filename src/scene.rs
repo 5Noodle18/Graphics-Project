@@ -52,6 +52,22 @@ pub struct SceneSnapshot {
     glows: Vec<Glow>,
 }
 
+impl SceneSnapshot {
+    pub fn into_scene(self) -> Scene {
+        Scene {
+            ambient_light: self.ambient_light,
+            scene_lights: self.scene_lights,
+            scene_objects: self.scene_objects,
+            sky_color: self.sky_color,
+            cameras: self.cameras,
+            preview_cam: self.preview_cam,
+            film: Film::new(self.render_width, self.render_height),
+            textures: self.textures,
+            glows: self.glows,
+        }
+    }
+}
+
 impl Clone for Scene {
     fn clone(&self) -> Self {
         Self {

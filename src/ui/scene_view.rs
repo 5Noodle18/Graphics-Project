@@ -94,8 +94,8 @@ impl SceneView {
                 }
             }
         }
-        state.selected_object = nearest; //clicking empty sky deselects
-        if let Some(_) = nearest {
+        if state.selected_object != nearest {
+            state.selected_object = nearest; //clicking empty sky deselects
             state.object_dirty = true;
         }
     }

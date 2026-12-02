@@ -6,9 +6,6 @@ use glam::{EulerRot, Quat, Vec3};
 use super::{history::EditKey, state::EditorState};
 use crate::{
     color::Color,
-    film::Film,
-    render::Render,
-    scene::{HEIGHT, WIDTH},
     scene_file::{SceneFileError, SceneSaver},
 };
 
@@ -47,8 +44,6 @@ impl PropertiesView {
             Self::scene_section(ui, state);
             ui.separator();
             Self::scene_file_section(ui, state);
-            ui.separator();
-            Self::render_section(ui, state);
         });
     }
 
@@ -192,28 +187,6 @@ impl PropertiesView {
             state.begin_scene_edit(EditKey::SkyColor);
             state.scene.sky_color = Color::new(sky[0], sky[1], sky[2]);
             state.mark_scene_changed();
-        }
-    }
-
-    fn render_section(ui: &mut egui::Ui, state: &mut EditorState) {
-        ui.label("Render Final Image");
-        ui.horizontal(|ui| {
-            ui.label("File name:");
-            ui.text_edit_singleline(&mut state.filename);
-        });
-
-        let path = if state.filename.trim().is_empty() {
-            "render/final_image.png".to_string()
-        } else {
-            format!("render/{}.png", state.filename.trim())
-        };
-
-        if ui.button("Render!").clicked() {
-            //TODO: this still blocks the UI thread. Replace with the background render thread.
-            let high_res = Film::new(WIDTH, HEIGHT);
-            let camera = state.editor_camera.camera(); //renders whatever the SceneView is showing
-            let mut render = Render::new(camera, high_res, &state.scene);
-            render.capture_image(&path);
         }
     }
 

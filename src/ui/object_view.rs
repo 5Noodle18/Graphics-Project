@@ -151,7 +151,7 @@ impl ObjectView {
             ImportPoll::Pending => ui
                 .ctx()
                 .request_repaint_after(std::time::Duration::from_millis(25)),
-            ImportPoll::Finished { path, result } => match result {
+            ImportPoll::Finished { path, result } => match *result {
                 Ok(mesh) => {
                     state.add_object(Box::new(mesh));
                     state.object_status = Some(format!("Imported {}", path.display()));

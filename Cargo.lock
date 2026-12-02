@@ -10,6 +10,7 @@ dependencies = [
  "glam",
  "image",
  "rand 0.10.3",
+ "rayon",
  "rfd",
  "serde",
  "serde_json",

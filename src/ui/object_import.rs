@@ -20,7 +20,7 @@ pub enum ImportPoll {
     Pending,
     Finished {
         path: PathBuf,
-        result: Result<PolyMesh, ObjLoadError>,
+        result: Box<Result<PolyMesh, ObjLoadError>>,
     },
     WorkerFailed {
         path: PathBuf,
@@ -54,7 +54,10 @@ impl ObjectImporter {
             Ok(result) => {
                 let path = pending.path.clone();
                 self.pending = None;
-                ImportPoll::Finished { path, result }
+                ImportPoll::Finished {
+                    path,
+                    result: Box::new(result),
+                }
             }
             Err(mpsc::TryRecvError::Empty) => ImportPoll::Pending,
             Err(mpsc::TryRecvError::Disconnected) => {
@@ -63,6 +66,12 @@ impl ObjectImporter {
                 ImportPoll::WorkerFailed { path }
             }
         }
+    }
+}
+
+impl Default for ObjectImporter {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
