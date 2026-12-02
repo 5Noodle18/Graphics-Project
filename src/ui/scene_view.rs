@@ -54,9 +54,18 @@ impl SceneView {
         //F = focus the selected object (egui only treats a release without drag as a click, so this doesn't fight orbiting)
         if response.hovered() && ui.input(|i| i.key_pressed(egui::Key::F)) {
             if let Some(index) = state.selected_object_index() {
-                let transform = state.scene.scene_objects[index].get_transform();
-                let size = transform.get_scale().max_element();
-                state.editor_camera.focus(transform.get_translation(), (size * 4.0).max(2.0));
+                let object = &state.scene.scene_objects[index];
+                let transform = object.get_transform();
+                let (target, distance) = object
+                    .world_bounds()
+                    .map(|bounds| (bounds.center(), (bounds.radius() * 4.0).max(2.0)))
+                    .unwrap_or_else(|| {
+                        (
+                            transform.get_translation(),
+                            (transform.get_scale().max_element() * 4.0).max(2.0),
+                        )
+                    });
+                state.editor_camera.focus(target, distance);
                 state.mark_camera_changed();
             }
         }

@@ -1,4 +1,4 @@
-use glam::Vec3;
+use glam::{Vec2, Vec3};
 
 use crate::ray::Ray;
 
@@ -123,6 +123,25 @@ impl Camera {
             point,
             -w
         )
+    }
+
+    /// Projects a world-space point into normalized image coordinates.
+    /// Returns `(uv, depth)`, where `uv` uses the renderer's bottom-left origin.
+    pub fn project_point(&self, point: Vec3) -> Option<(Vec2, f32)> {
+        let [right, up, backward] = self.basis;
+        let relative = point - self.eye_position;
+        let depth = -relative.dot(backward);
+        if depth <= 1.0e-5 {
+            return None;
+        }
+
+        let plane_scale = self.viewplane_distance / depth;
+        let plane_x = relative.dot(right) * plane_scale;
+        let plane_y = relative.dot(up) * plane_scale;
+        Some((
+            Vec2::new(plane_x / self.width + 0.5, plane_y / self.height + 0.5),
+            depth,
+        ))
     }
 
 
@@ -356,5 +375,14 @@ mod tests {
         assert_vec3_eq(cam.get_ortho_ray(1.0, 0.0).get_origin(), Vec3::new(ASPECT, -1.0, 0.0));
         assert_vec3_eq(cam.get_ortho_ray(0.0, 1.0).get_origin(), Vec3::new(-ASPECT, 1.0, 0.0));
         assert_vec3_eq(cam.get_ortho_ray(1.0, 1.0).get_origin(), Vec3::new(ASPECT, 1.0, 0.0));
+    }
+
+    #[test]
+    fn project_point_matches_center_and_rejects_points_behind_camera() {
+        let camera = Camera::default_camera();
+        let (uv, depth) = camera.project_point(Vec3::new(0.0, 0.0, -5.0)).unwrap();
+        assert!(uv.abs_diff_eq(Vec2::splat(0.5), EPS));
+        assert!((depth - 5.0).abs() < EPS);
+        assert!(camera.project_point(Vec3::new(0.0, 0.0, 1.0)).is_none());
     }
 }
