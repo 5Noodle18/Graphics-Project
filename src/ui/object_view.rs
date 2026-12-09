@@ -24,17 +24,10 @@ const PREVIEW_SIZE: u32 = 240;
 const PREVIEW_FOV: f32 = 50.0;
 const FRAME_PADDING: f32 = 1.15;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ObjectViewMode {
-    Shaded,
-    Wireframe,
-}
-
 pub struct ObjectView {
     film: Film,
     texture: TextureHandle,
     current_object: Option<usize>,
-    mode: ObjectViewMode,
     preview_camera: Option<Camera>,
     wireframe: Vec<[Vec3; 2]>,
     importer: ObjectImporter,
@@ -48,7 +41,6 @@ impl ObjectView {
             film,
             texture,
             current_object: None,
-            mode: ObjectViewMode::Shaded,
             preview_camera: None,
             wireframe: Vec::new(),
             importer: ObjectImporter::new(),
@@ -73,7 +65,7 @@ impl ObjectView {
         self.preview_camera = Some(camera);
         self.wireframe = wireframe_segments(object.as_ref());
 
-        if self.mode == ObjectViewMode::Shaded {
+        if !state.wireframe_mode {
             let scene = object_scene(state, index, camera);
             self.film = scene.render_with_camera_and_film(camera, self.film.clone());
             self.texture
@@ -131,17 +123,24 @@ impl ObjectView {
 
         ui.horizontal(|ui| {
             ui.label(format!("Focused: Object {}", index + 1));
-            let old_mode = self.mode;
-            ui.selectable_value(&mut self.mode, ObjectViewMode::Shaded, "Shaded");
-            ui.selectable_value(&mut self.mode, ObjectViewMode::Wireframe, "Wireframe");
-            if self.mode != old_mode {
-                state.object_dirty = true;
+            if ui
+                .selectable_label(!state.wireframe_mode, "Shaded")
+                .clicked()
+            {
+                state.set_wireframe_mode(false);
+            }
+            if ui
+                .selectable_label(state.wireframe_mode, "Wireframe")
+                .clicked()
+            {
+                state.set_wireframe_mode(true);
             }
         });
 
-        match self.mode {
-            ObjectViewMode::Shaded => self.show_shaded(ui),
-            ObjectViewMode::Wireframe => self.show_wireframe(ui, state, index),
+        if state.wireframe_mode {
+            self.show_wireframe(ui, state, index);
+        } else {
+            self.show_shaded(ui);
         }
     }
 
@@ -260,7 +259,7 @@ fn object_scene(state: &EditorState, object_index: usize, preview_cam: Camera) -
     }
 }
 
-fn wireframe_segments(object: &dyn Shape) -> Vec<[Vec3; 2]> {
+pub(crate) fn wireframe_segments(object: &dyn Shape) -> Vec<[Vec3; 2]> {
     let matrix = *object.get_transform().get_matrix();
     if let Some(mesh) = object.as_any().downcast_ref::<PolyMesh>() {
         let mut edges = HashSet::new();
@@ -293,6 +292,59 @@ fn wireframe_segments(object: &dyn Shape) -> Vec<[Vec3; 2]> {
     }
 
     bounds_wireframe(inspection_bounds(object))
+}
+
+pub(crate) fn scene_wireframe_segments(object: &dyn Shape) -> Vec<[Vec3; 2]> {
+    let matrix = *object.get_transform().get_matrix();
+    if object.as_any().is::<Sphere>() {
+        return simple_sphere_wireframe()
+            .into_iter()
+            .map(|[a, b]| [matrix.transform_point3(a), matrix.transform_point3(b)])
+            .collect();
+    }
+    if object.as_any().is::<Plane>() {
+        return scene_plane_wireframe()
+            .into_iter()
+            .map(|[a, b]| [matrix.transform_point3(a), matrix.transform_point3(b)])
+            .collect();
+    }
+    wireframe_segments(object)
+}
+
+fn simple_sphere_wireframe() -> Vec<[Vec3; 2]> {
+    const SEGMENTS: usize = 24;
+    let mut lines = Vec::with_capacity(SEGMENTS * 3);
+    for plane in 0..3 {
+        for index in 0..SEGMENTS {
+            let angle_a = std::f32::consts::TAU * index as f32 / SEGMENTS as f32;
+            let angle_b = std::f32::consts::TAU * (index + 1) as f32 / SEGMENTS as f32;
+            let point = |angle: f32| match plane {
+                0 => Vec3::new(angle.cos(), angle.sin(), 0.0),
+                1 => Vec3::new(angle.cos(), 0.0, angle.sin()),
+                _ => Vec3::new(0.0, angle.cos(), angle.sin()),
+            };
+            lines.push([point(angle_a), point(angle_b)]);
+        }
+    }
+    lines
+}
+
+fn scene_plane_wireframe() -> Vec<[Vec3; 2]> {
+    const GRID: usize = 20;
+    const EXTENT: f32 = 10.0;
+    let mut segments = Vec::with_capacity((GRID + 1) * 2);
+    for index in 0..=GRID {
+        let value = -EXTENT + 2.0 * EXTENT * index as f32 / GRID as f32;
+        segments.push([
+            Vec3::new(-EXTENT, 0.0, value),
+            Vec3::new(EXTENT, 0.0, value),
+        ]);
+        segments.push([
+            Vec3::new(value, 0.0, -EXTENT),
+            Vec3::new(value, 0.0, EXTENT),
+        ]);
+    }
+    segments
 }
 
 fn sphere_wireframe() -> Vec<[Vec3; 2]> {
@@ -395,6 +447,11 @@ mod tests {
     fn analytic_primitives_have_generated_wireframes() {
         assert!(!wireframe_segments(&Sphere::new_default()).is_empty());
         assert!(!wireframe_segments(&Plane::new_default()).is_empty());
+    }
+
+    #[test]
+    fn scene_sphere_uses_compact_wireframe() {
+        assert_eq!(scene_wireframe_segments(&Sphere::new_default()).len(), 72);
     }
 
     #[test]

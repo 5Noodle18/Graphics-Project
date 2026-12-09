@@ -28,6 +28,7 @@ pub struct EditorState {
     pub pending_scene_overwrite: Option<PathBuf>,
     pub object_status: Option<String>,
     pub render_revision: u64,
+    pub wireframe_mode: bool,
     history: EditorHistory,
 }
 
@@ -52,6 +53,7 @@ impl EditorState {
             pending_scene_overwrite: None,
             object_status: None,
             render_revision: 0,
+            wireframe_mode: false,
             history: EditorHistory::default(),
         }
     }
@@ -78,6 +80,19 @@ impl EditorState {
     pub fn mark_camera_changed(&mut self) {
         self.needs_preview_render = true;
         self.render_revision = self.render_revision.wrapping_add(1);
+    }
+
+    pub fn set_wireframe_mode(&mut self, enabled: bool) {
+        if self.wireframe_mode == enabled {
+            return;
+        }
+        self.wireframe_mode = enabled;
+        self.needs_preview_render = true;
+        self.object_dirty = true;
+    }
+
+    pub fn toggle_wireframe_mode(&mut self) {
+        self.set_wireframe_mode(!self.wireframe_mode);
     }
 
     pub fn can_undo(&self) -> bool {

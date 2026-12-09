@@ -116,6 +116,13 @@ impl EditorApp {
                 ui.separator();
                 ui.selectable_value(&mut self.main_view, MainView::Scene, "Scene View");
                 ui.selectable_value(&mut self.main_view, MainView::Render, "Render View");
+                let mut wireframe_mode = self.state.wireframe_mode;
+                if ui
+                    .toggle_value(&mut wireframe_mode, "Wireframe (M)")
+                    .changed()
+                {
+                    self.state.set_wireframe_mode(wireframe_mode);
+                }
 
                 let mut next_camera = self.state.selected_camera;
                 egui::ComboBox::from_label("Snap to camera")
@@ -160,6 +167,9 @@ impl eframe::App for EditorApp {
                     MainView::Scene => MainView::Render,
                     MainView::Render => MainView::Scene,
                 };
+            }
+            if ctx.input(|input| input.key_pressed(egui::Key::M)) {
+                self.state.toggle_wireframe_mode();
             }
         }
 
