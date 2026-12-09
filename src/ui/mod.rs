@@ -1,8 +1,12 @@
 //Editor front-end. Owns the window layout (Scene : Object : Properties = 2 : 1 : 1) and nothing else.
 
 pub mod camera_controller;
+pub mod history;
 pub mod object_view;
+pub mod object_import;
 pub mod properties_view;
+pub mod progressive_renderer;
+pub mod render_view;
 pub mod scene_view;
 pub mod state;
 
@@ -11,6 +15,7 @@ use crate::scene_catalog::SceneEntry;
 use eframe::egui;
 use object_view::ObjectView;
 use properties_view::PropertiesView;
+use render_view::RenderView;
 use scene_view::SceneView;
 use state::EditorState;
 
@@ -45,6 +50,14 @@ struct EditorApp {
     scene_view: SceneView,
     object_view: ObjectView,
     properties_view: PropertiesView,
+    render_view: RenderView,
+    main_view: MainView,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MainView {
+    Scene,
+    Render,
 }
 
 impl EditorApp {
@@ -57,11 +70,14 @@ impl EditorApp {
         let state = EditorState::new(scene, scene_catalog, selected_scene);
         let scene_view = SceneView::new(&creation_context.egui_ctx, &state);
         let object_view = ObjectView::new(&creation_context.egui_ctx);
+        let render_view = RenderView::new(&creation_context.egui_ctx);
         Self {
             state,
             scene_view,
             object_view,
             properties_view: PropertiesView::new(),
+            render_view,
+            main_view: MainView::Scene,
         }
     }
 
@@ -81,6 +97,31 @@ impl EditorApp {
                 }
                 if ui.button("Refresh Scenes").clicked() {
                     self.state.refresh_scene_catalog();
+                }
+
+                ui.separator();
+                if ui
+                    .add_enabled(self.state.can_undo(), egui::Button::new("Undo"))
+                    .clicked()
+                {
+                    self.state.undo();
+                }
+                if ui
+                    .add_enabled(self.state.can_redo(), egui::Button::new("Redo"))
+                    .clicked()
+                {
+                    self.state.redo();
+                }
+
+                ui.separator();
+                ui.selectable_value(&mut self.main_view, MainView::Scene, "Scene View");
+                ui.selectable_value(&mut self.main_view, MainView::Render, "Render View");
+                let mut wireframe_mode = self.state.wireframe_mode;
+                if ui
+                    .toggle_value(&mut wireframe_mode, "Wireframe (M)")
+                    .changed()
+                {
+                    self.state.set_wireframe_mode(wireframe_mode);
                 }
 
                 let mut next_camera = self.state.selected_camera;
@@ -105,6 +146,33 @@ impl EditorApp {
 
 impl eframe::App for EditorApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if !ctx.wants_keyboard_input() {
+            let undo = ctx.input(|input| {
+                input.modifiers.command
+                    && !input.modifiers.shift
+                    && input.key_pressed(egui::Key::Z)
+            });
+            let redo = ctx.input(|input| {
+                input.modifiers.command
+                    && ((input.modifiers.shift && input.key_pressed(egui::Key::Z))
+                        || input.key_pressed(egui::Key::Y))
+            });
+            if undo {
+                self.state.undo();
+            } else if redo {
+                self.state.redo();
+            }
+            if ctx.input(|input| input.key_pressed(egui::Key::R)) {
+                self.main_view = match self.main_view {
+                    MainView::Scene => MainView::Render,
+                    MainView::Render => MainView::Scene,
+                };
+            }
+            if ctx.input(|input| input.key_pressed(egui::Key::M)) {
+                self.state.toggle_wireframe_mode();
+            }
+        }
+
         self.toolbar(ctx);
 
         //Left half: SceneView
@@ -112,7 +180,10 @@ impl eframe::App for EditorApp {
         egui::SidePanel::left("scene_view_panel")
             .resizable(false)
             .exact_width(total_width * 0.5)
-            .show(ctx, |ui| self.scene_view.show(ui, &mut self.state));
+            .show(ctx, |ui| match self.main_view {
+                MainView::Scene => self.scene_view.show(ui, &mut self.state),
+                MainView::Render => self.render_view.show(ui, &mut self.state),
+            });
 
         //Right half, top: ObjectView (panels shrink the available rect, so this is half of what remains)
         let right_height = ctx.available_rect().height();
@@ -127,6 +198,13 @@ impl eframe::App for EditorApp {
 
         //Re-render AFTER every view has had its chance to flag a change this frame (no one-frame lag)
         self.object_view.refresh(&mut self.state);
-        self.scene_view.refresh(&mut self.state);
+        if self.main_view == MainView::Scene {
+            self.scene_view.refresh(&mut self.state);
+        }
+        self.render_view.update(ctx, &self.state);
+
+        if !ctx.input(|input| input.pointer.any_down()) {
+            self.state.finish_scene_edit();
+        }
     }
 }

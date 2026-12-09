@@ -5,7 +5,7 @@ World-local conversion is handled by parent trait.
  */
 
 use glam::{Vec2, Vec3, Quat};
-use crate::{material::Material, ray::Ray, shape::{Hit, Shape, Transform}, texture_mapper::TextureMapper};
+use crate::{material::Material, ray::Ray, shape::{Bounds3, Hit, Shape, Transform}, texture_mapper::TextureMapper};
 
 #[derive(Clone, Copy)]
 pub struct Sphere {
@@ -105,6 +105,10 @@ impl Shape for Sphere {
                 None
             }
         }
+    }
+
+    fn local_bounds(&self) -> Option<Bounds3> {
+        Some(Bounds3::new(-Vec3::ONE, Vec3::ONE))
     }
 
     fn get_uv(&self, hit: &Hit) -> Vec2 {

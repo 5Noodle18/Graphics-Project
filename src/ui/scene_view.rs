@@ -4,18 +4,29 @@
 use eframe::egui::{self, ColorImage, Sense, TextureHandle, TextureOptions};
 
 use crate::film::Film;
-use super::state::EditorState;
+use super::{object_view::scene_wireframe_segments, state::EditorState};
 
 pub struct SceneView {
     film: Film,
     texture: TextureHandle,
+    wireframes: Vec<Vec<[glam::Vec3; 2]>>,
 }
 
 impl SceneView {
     pub fn new(ctx: &egui::Context, state: &EditorState) -> Self {
         let film = state.scene.render_preview_with_camera(state.editor_camera.camera()); //renders once and returns the preview film
         let texture = ctx.load_texture("scene-view", film_image(&film), TextureOptions::NEAREST);
-        Self { film, texture }
+        let wireframes = state
+            .scene
+            .scene_objects
+            .iter()
+            .map(|object| scene_wireframe_segments(object.as_ref()))
+            .collect();
+        Self {
+            film,
+            texture,
+            wireframes,
+        }
     }
 
     //Re-render the preview if any view flagged a change. Returns true if it rendered.
@@ -24,14 +35,35 @@ impl SceneView {
             return false;
         }
         state.needs_preview_render = false;
-        self.film = state.scene.render_preview_with_camera(state.editor_camera.camera());   //call the renderer
-        self.texture.set(film_image(&self.film), TextureOptions::NEAREST);          //paint to ui
+        if state.wireframe_mode {
+            self.wireframes = state
+                .scene
+                .scene_objects
+                .iter()
+                .map(|object| scene_wireframe_segments(object.as_ref()))
+                .collect();
+        } else {
+            self.film = state
+                .scene
+                .render_preview_with_camera(state.editor_camera.camera());
+            self.texture
+                .set(film_image(&self.film), TextureOptions::NEAREST);
+        }
         true
     }
 
     pub fn show(&mut self, ui: &mut egui::Ui, state: &mut EditorState) {
         ui.heading("Scene View");
-        ui.label(format!("Preview: {} x {}", self.film.get_width(), self.film.get_height()));
+        ui.label(format!(
+            "{}: {} x {}",
+            if state.wireframe_mode {
+                "Wireframe"
+            } else {
+                "Preview"
+            },
+            self.film.get_width(),
+            self.film.get_height()
+        ));
 
         let available = ui.available_size();
         let image_size = egui::vec2(self.film.get_width() as f32, self.film.get_height() as f32);
@@ -40,24 +72,50 @@ impl SceneView {
             .max(0.1);
         let display_size = image_size * scale;
 
-        let response = ui
-            .centered_and_justified(|ui| {
-                ui.add(egui::Image::new((self.texture.id(), display_size)).sense(Sense::click_and_drag()))
+        let response = if state.wireframe_mode {
+            ui.centered_and_justified(|ui| {
+                let (rect, response) =
+                    ui.allocate_exact_size(display_size, Sense::click_and_drag());
+                self.paint_wireframe(
+                    ui.painter_at(rect),
+                    rect,
+                    state.editor_camera.camera(),
+                    state.selected_object,
+                );
+                response
             })
-            .inner;
+            .inner
+        } else {
+            ui.centered_and_justified(|ui| {
+                ui.add(
+                    egui::Image::new((self.texture.id(), display_size))
+                        .sense(Sense::click_and_drag()),
+                )
+            })
+            .inner
+        };
 
         //camera navigation
         if state.editor_camera.handle_input(ui, &response) {
-            state.needs_preview_render = true;
+            state.mark_camera_changed();
         }
 
         //F = focus the selected object (egui only treats a release without drag as a click, so this doesn't fight orbiting)
         if response.hovered() && ui.input(|i| i.key_pressed(egui::Key::F)) {
             if let Some(index) = state.selected_object_index() {
-                let transform = state.scene.scene_objects[index].get_transform();
-                let size = transform.get_scale().max_element();
-                state.editor_camera.focus(transform.get_translation(), (size * 4.0).max(2.0));
-                state.needs_preview_render = true;
+                let object = &state.scene.scene_objects[index];
+                let transform = object.get_transform();
+                let (target, distance) = object
+                    .world_bounds()
+                    .map(|bounds| (bounds.center(), (bounds.radius() * 4.0).max(2.0)))
+                    .unwrap_or_else(|| {
+                        (
+                            transform.get_translation(),
+                            (transform.get_scale().max_element() * 4.0).max(2.0),
+                        )
+                    });
+                state.editor_camera.focus(target, distance);
+                state.mark_camera_changed();
             }
         }
 
@@ -85,9 +143,43 @@ impl SceneView {
                 }
             }
         }
-        state.selected_object = nearest; //clicking empty sky deselects
-        if let Some(_) = nearest {
+        if state.selected_object != nearest {
+            state.selected_object = nearest; //clicking empty sky deselects
             state.object_dirty = true;
+        }
+    }
+
+    fn paint_wireframe(
+        &self,
+        painter: egui::Painter,
+        rect: egui::Rect,
+        camera: crate::camera::Camera,
+        selected_object: Option<usize>,
+    ) {
+        painter.rect_filled(rect, 0.0, egui::Color32::from_gray(20));
+        for (object_index, segments) in self.wireframes.iter().enumerate() {
+            let color = if selected_object == Some(object_index) {
+                egui::Color32::from_rgb(100, 225, 255)
+            } else {
+                egui::Color32::from_gray(155)
+            };
+            let stroke = egui::Stroke::new(1.0_f32, color);
+            for &[start, end] in segments {
+                let (Some((start_uv, _)), Some((end_uv, _))) =
+                    (camera.project_point(start), camera.project_point(end))
+                else {
+                    continue;
+                };
+                let start = egui::pos2(
+                    rect.left() + start_uv.x * rect.width(),
+                    rect.bottom() - start_uv.y * rect.height(),
+                );
+                let end = egui::pos2(
+                    rect.left() + end_uv.x * rect.width(),
+                    rect.bottom() - end_uv.y * rect.height(),
+                );
+                painter.line_segment([start, end], stroke);
+            }
         }
     }
 }

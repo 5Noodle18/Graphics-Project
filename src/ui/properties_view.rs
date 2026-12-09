@@ -3,12 +3,9 @@
 use eframe::egui;
 use glam::{EulerRot, Quat, Vec3};
 
-use super::state::EditorState;
+use super::{history::EditKey, state::EditorState};
 use crate::{
     color::Color,
-    film::Film,
-    render::Render,
-    scene::{HEIGHT, WIDTH},
     scene_file::{SceneFileError, SceneSaver},
 };
 
@@ -47,8 +44,6 @@ impl PropertiesView {
             Self::scene_section(ui, state);
             ui.separator();
             Self::scene_file_section(ui, state);
-            ui.separator();
-            Self::render_section(ui, state);
         });
     }
 
@@ -70,6 +65,7 @@ impl PropertiesView {
         let scaled = vec3_row(ui, "Scale", &mut scale, 0.01);
 
         if moved || rotated || scaled {
+            state.begin_scene_edit(EditKey::Transform(index));
             let object = &mut state.scene.scene_objects[index];
             let t = object.get_transform_mut();
             t.set_translation(position);
@@ -80,8 +76,7 @@ impl PropertiesView {
                 self.euler_deg.x.to_radians(),
                 self.euler_deg.z.to_radians(),
             ));
-            state.needs_preview_render = true;
-            state.object_dirty = true;
+            state.mark_scene_changed();
         }
     }
 
@@ -125,9 +120,9 @@ impl PropertiesView {
         }
 
         if changed {
+            state.begin_scene_edit(EditKey::Material(index));
             state.scene.scene_objects[index].set_mat(material);
-            state.needs_preview_render = true;
-            state.object_dirty = true;
+            state.mark_scene_changed();
         }
     }
 
@@ -139,8 +134,9 @@ impl PropertiesView {
             .add(egui::Slider::new(&mut ambient, 0.0..=1.0).text("Ambient"))
             .changed()
         {
+            state.begin_scene_edit(EditKey::AmbientLight);
             state.scene.ambient_light.set_intensity(ambient);
-            state.needs_preview_render = true;
+            state.mark_scene_changed();
         }
 
         if !state.scene.scene_lights.is_empty() {
@@ -175,9 +171,9 @@ impl PropertiesView {
             }
 
             if changed {
+                state.begin_scene_edit(EditKey::PointLight(state.selected_light));
                 state.scene.scene_lights[state.selected_light] = light;
-                state.needs_preview_render = true;
-                state.object_dirty = true;
+                state.mark_scene_changed();
             }
         }
 
@@ -188,30 +184,9 @@ impl PropertiesView {
             state.scene.sky_color.b,
         ];
         if ui.color_edit_button_rgb(&mut sky).changed() {
+            state.begin_scene_edit(EditKey::SkyColor);
             state.scene.sky_color = Color::new(sky[0], sky[1], sky[2]);
-            state.needs_preview_render = true;
-        }
-    }
-
-    fn render_section(ui: &mut egui::Ui, state: &mut EditorState) {
-        ui.label("Render Final Image");
-        ui.horizontal(|ui| {
-            ui.label("File name:");
-            ui.text_edit_singleline(&mut state.filename);
-        });
-
-        let path = if state.filename.trim().is_empty() {
-            "render/final_image.png".to_string()
-        } else {
-            format!("render/{}.png", state.filename.trim())
-        };
-
-        if ui.button("Render!").clicked() {
-            //TODO: this still blocks the UI thread. Replace with the background render thread.
-            let high_res = Film::new(WIDTH, HEIGHT);
-            let camera = state.editor_camera.camera(); //renders whatever the SceneView is showing
-            let mut render = Render::new(camera, high_res, &state.scene);
-            render.capture_image(&path);
+            state.mark_scene_changed();
         }
     }
 

@@ -16,6 +16,73 @@ use std::any::Any;
 use glam::{Vec3, Vec2, Quat, Mat3, Mat4};
 use crate::{ray::Ray, material::Material};
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Bounds3 {
+    pub min: Vec3,
+    pub max: Vec3,
+}
+
+impl Bounds3 {
+    pub fn new(min: Vec3, max: Vec3) -> Self {
+        Self {
+            min: min.min(max),
+            max: min.max(max),
+        }
+    }
+
+    pub fn from_points(points: &[Vec3]) -> Option<Self> {
+        let (&first, rest) = points.split_first()?;
+        if !first.is_finite() {
+            return None;
+        }
+        let mut bounds = Self::new(first, first);
+        for &point in rest {
+            if !point.is_finite() {
+                return None;
+            }
+            bounds.min = bounds.min.min(point);
+            bounds.max = bounds.max.max(point);
+        }
+        Some(bounds)
+    }
+
+    pub fn center(self) -> Vec3 {
+        (self.min + self.max) * 0.5
+    }
+
+    pub fn size(self) -> Vec3 {
+        self.max - self.min
+    }
+
+    pub fn radius(self) -> f32 {
+        (self.max - self.center()).length()
+    }
+
+    pub fn union(self, other: Self) -> Self {
+        Self::new(self.min.min(other.min), self.max.max(other.max))
+    }
+
+    pub fn corners(self) -> [Vec3; 8] {
+        let min = self.min;
+        let max = self.max;
+        [
+            Vec3::new(min.x, min.y, min.z),
+            Vec3::new(max.x, min.y, min.z),
+            Vec3::new(min.x, max.y, min.z),
+            Vec3::new(max.x, max.y, min.z),
+            Vec3::new(min.x, min.y, max.z),
+            Vec3::new(max.x, min.y, max.z),
+            Vec3::new(min.x, max.y, max.z),
+            Vec3::new(max.x, max.y, max.z),
+        ]
+    }
+
+    pub fn transformed(self, matrix: Mat4) -> Self {
+        let corners = self.corners().map(|point| matrix.transform_point3(point));
+        Self::from_points(&corners).expect("finite bounds transformed by a finite matrix")
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Hit {
     pub t: f32,         //the time at which ray intersects
@@ -130,6 +197,15 @@ pub trait Shape: ShapeClone + Send + Sync {
     //Polymorphic behavior is pushed HERE, called by get_ray_intersection_result
     fn intersect_local(&self, ray: Ray) -> Option<Hit>;
 
+    fn local_bounds(&self) -> Option<Bounds3> {
+        None
+    }
+
+    fn world_bounds(&self) -> Option<Bounds3> {
+        self.local_bounds()
+            .map(|bounds| bounds.transformed(*self.get_transform().get_matrix()))
+    }
+
     //wrap result in an Option because it could return None, or return Some
     fn get_ray_intersection_result(&self, ray: Ray) -> Option<Hit> {
         let transform = self.get_transform();
@@ -176,5 +252,32 @@ pub trait Shape: ShapeClone + Send + Sync {
         let transform = self.get_transform_mut();
         let current = transform.get_scale();
         transform.set_scale(current * factor);
+    }
+}
+
+#[cfg(test)]
+mod bounds_tests {
+    use super::*;
+
+    #[test]
+    fn bounds_transform_all_corners() {
+        let bounds = Bounds3::new(Vec3::new(-1.0, -2.0, -3.0), Vec3::new(1.0, 2.0, 3.0));
+        let matrix = Mat4::from_scale_rotation_translation(
+            Vec3::new(2.0, 1.0, 0.5),
+            Quat::from_rotation_y(std::f32::consts::FRAC_PI_2),
+            Vec3::new(5.0, 6.0, 7.0),
+        );
+        let transformed = bounds.transformed(matrix);
+        for corner in bounds.corners() {
+            let point = matrix.transform_point3(corner);
+            assert!(point.cmpge(transformed.min).all());
+            assert!(point.cmple(transformed.max).all());
+        }
+        assert!(transformed.center().abs_diff_eq(Vec3::new(5.0, 6.0, 7.0), 1.0e-5));
+    }
+
+    #[test]
+    fn bounds_reject_non_finite_points() {
+        assert!(Bounds3::from_points(&[Vec3::ZERO, Vec3::splat(f32::NAN)]).is_none());
     }
 }
