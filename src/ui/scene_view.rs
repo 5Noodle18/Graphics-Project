@@ -4,7 +4,7 @@
 use eframe::egui::{self, ColorImage, Sense, TextureHandle, TextureOptions};
 
 use crate::film::Film;
-use super::{object_view::scene_wireframe_segments, state::EditorState, selection::Selection};
+use super::{object_view::scene_wireframe_segments, state::EditorState, selection::Selection, light_markers};
 
 pub struct SceneView {
     film: Film,
@@ -102,29 +102,27 @@ impl SceneView {
 
         //F = focus the selected object (egui only treats a release without drag as a click, so this doesn't fight orbiting)
         if response.hovered() && ui.input(|i| i.key_pressed(egui::Key::F)) {
-
             state.focus_selection();    
-
-            /*if let Some(index) = state.selected_object_index() {
-                let object = &state.scene.scene_objects[index];
-                let transform = object.get_transform();
-                let (target, distance) = object
-                    .world_bounds()
-                    .map(|bounds| (bounds.center(), (bounds.radius() * 4.0).max(2.0)))
-                    .unwrap_or_else(|| {
-                        (
-                            transform.get_translation(),
-                            (transform.get_scale().max_element() * 4.0).max(2.0),
-                        )
-                    });
-                state.editor_camera.focus(target, distance);
-                state.mark_camera_changed();
-            }*/
         }
 
+        //render the markers
+        let markers = light_markers::layout(state, response.rect);
+        light_markers::paint(&ui.painter_at(response.rect), state, &markers);
+        if response
+            .hover_pos()
+            .and_then(|pos| light_markers::hit_test(&markers, pos))
+            .is_some()
+            {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
+
+        //On click, either deal with the marker overlays or object picking, in that order
         if response.clicked() {
             if let Some(pos) = response.interact_pointer_pos() {
-                Self::pick(state, response.rect, pos);
+                match light_markers::hit_test(&markers, pos) {
+                    Some(index) => state.select(Selection::Light(index)), //markers execute first if Some
+                    None => Self::pick(state, response.rect, pos),  //else pick objects like usual
+                }
             }
         }
     }
