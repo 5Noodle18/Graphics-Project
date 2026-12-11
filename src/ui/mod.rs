@@ -9,6 +9,8 @@ pub mod progressive_renderer;
 pub mod render_view;
 pub mod scene_view;
 pub mod state;
+pub mod selection;
+pub mod hierarchy_view;
 
 use crate::scene::Scene;
 use crate::scene_catalog::SceneEntry;
@@ -17,6 +19,7 @@ use object_view::ObjectView;
 use properties_view::PropertiesView;
 use render_view::RenderView;
 use scene_view::SceneView;
+use hierarchy_view::HierarchyView;
 use state::EditorState;
 
 pub fn run(
@@ -49,6 +52,7 @@ struct EditorApp {
     state: EditorState,
     scene_view: SceneView,
     object_view: ObjectView,
+    hierarchy_view: HierarchyView,
     properties_view: PropertiesView,
     render_view: RenderView,
     main_view: MainView,
@@ -75,6 +79,7 @@ impl EditorApp {
             state,
             scene_view,
             object_view,
+            hierarchy_view: HierarchyView::new(),
             properties_view: PropertiesView::new(),
             render_view,
             main_view: MainView::Scene,
@@ -190,7 +195,13 @@ impl eframe::App for EditorApp {
         egui::TopBottomPanel::top("object_view_panel")
             .resizable(false)
             .exact_height(right_height * 0.5)
-            .show(ctx, |ui| self.object_view.show(ui, &mut self.state));
+            .show(ctx, |ui| {
+                //split right half into two columns
+                ui.columns(2, |columns| {
+                    self.object_view.show(&mut columns[0], &mut self.state);
+                    self.hierarchy_view.show(&mut columns[1], &mut self.state);
+                });
+            });
 
         //Right half, bottom: PropertiesView takes whatever is left
         egui::CentralPanel::default()

@@ -4,7 +4,7 @@
 use eframe::egui::{self, ColorImage, Sense, TextureHandle, TextureOptions};
 
 use crate::film::Film;
-use super::{object_view::scene_wireframe_segments, state::EditorState};
+use super::{object_view::scene_wireframe_segments, state::EditorState, selection::Selection};
 
 pub struct SceneView {
     film: Film,
@@ -102,7 +102,10 @@ impl SceneView {
 
         //F = focus the selected object (egui only treats a release without drag as a click, so this doesn't fight orbiting)
         if response.hovered() && ui.input(|i| i.key_pressed(egui::Key::F)) {
-            if let Some(index) = state.selected_object_index() {
+
+            state.focus_selection();    
+
+            /*if let Some(index) = state.selected_object_index() {
                 let object = &state.scene.scene_objects[index];
                 let transform = object.get_transform();
                 let (target, distance) = object
@@ -116,7 +119,7 @@ impl SceneView {
                     });
                 state.editor_camera.focus(target, distance);
                 state.mark_camera_changed();
-            }
+            }*/
         }
 
         if response.clicked() {
@@ -143,10 +146,13 @@ impl SceneView {
                 }
             }
         }
+
+        state.select(Selection::from_object(nearest));
+        /*
         if state.selected_object != nearest {
             state.selected_object = nearest; //clicking empty sky deselects
             state.object_dirty = true;
-        }
+        }*/
     }
 
     fn paint_wireframe(
