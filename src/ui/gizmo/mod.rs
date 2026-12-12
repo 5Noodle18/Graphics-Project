@@ -9,12 +9,14 @@
 //    We solve it with a camera ray through the mouse and the closest point between that ray and the axis line.
 //    (The world <-> local conversion in shape.rs is for ray intersection and is unrelated to gizmos.)
 
+pub mod rotate;
 pub mod translate;
 
 use eframe::egui::{self, Color32, Pos2};
 use glam::{Quat, Vec3};
 
 use crate::{camera::Camera, ray::Ray};
+use self::{rotate::GizmoRotate, translate::GizmoTranslate};
 use super::{history::EditKey, selection::Selection, state::EditorState};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,9 +45,9 @@ impl Axis {
 
     pub fn color(self) -> Color32 {
         match self {
-            Axis::X => Color32::from_rgb(230, 70, 70), //red
-            Axis::Y => Color32::from_rgb(90, 200, 90), //green
-            Axis::Z => Color32::from_rgb(70, 120, 240), //blue
+            Axis::X => Color32::from_rgb(230, 70, 70),
+            Axis::Y => Color32::from_rgb(90, 200, 90),
+            Axis::Z => Color32::from_rgb(70, 120, 240),
         }
     }
 }
@@ -55,6 +57,105 @@ impl Axis {
 pub struct GizmoStatus {
     pub hovering: bool, //pointer is over a handle: don't treat a click as an object pick
     pub dragging: bool, //a handle is being dragged: don't orbit the camera
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GizmoMode {
+    Translate,
+    Rotate,
+    Scale,
+}
+
+//Owns every gizmo plus the two settings they share (mode and space).
+//Only the active mode is drawn or reacts to the pointer; switching modes cancels any drag in progress.
+pub struct Gizmos {
+    pub mode: GizmoMode,
+    pub space: GizmoSpace,
+    translate: GizmoTranslate,
+    rotate: GizmoRotate,
+}
+
+impl Gizmos {
+    pub fn new() -> Self {
+        Self {
+            mode: GizmoMode::Translate,
+            space: GizmoSpace::World,
+            translate: GizmoTranslate::new(),
+            rotate: GizmoRotate::new(),
+        }
+    }
+
+    pub fn set_mode(&mut self, mode: GizmoMode) {
+        if self.mode != mode {
+            self.mode = mode;
+            self.translate.cancel();
+            self.rotate.cancel();
+        }
+    }
+
+    //1 = Translate, 2 = Rotate, 3 = Scale (ignored while a text field has keyboard focus)
+    pub fn handle_hotkeys(&mut self, ctx: &egui::Context) {
+        if ctx.wants_keyboard_input() {
+            return;
+        }
+        let (one, two, three) = ctx.input(|input| {
+            (
+                input.key_pressed(egui::Key::Num1),
+                input.key_pressed(egui::Key::Num2),
+                input.key_pressed(egui::Key::Num3),
+            )
+        });
+        if one {
+            self.set_mode(GizmoMode::Translate);
+        } else if two {
+            self.set_mode(GizmoMode::Rotate);
+        } else if three {
+            self.set_mode(GizmoMode::Scale);
+        }
+    }
+
+    //"Gizmo Mode: Translate | Rotate | Scale     Gizmo Space: World | Local"
+    pub fn show_controls(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal_wrapped(|ui| {
+            ui.label("Gizmo Mode:");
+            let mut mode = self.mode;
+            ui.selectable_value(&mut mode, GizmoMode::Translate, "Translate")
+                .on_hover_text("Shortcut: 1");
+            ui.selectable_value(&mut mode, GizmoMode::Rotate, "Rotate")
+                .on_hover_text("Shortcut: 2");
+            ui.selectable_value(&mut mode, GizmoMode::Scale, "Scale")
+                .on_hover_text("Shortcut: 3");
+            self.set_mode(mode);
+
+            ui.separator();
+            ui.label("Gizmo Space:");
+            ui.selectable_value(&mut self.space, GizmoSpace::World, "World");
+            ui.selectable_value(&mut self.space, GizmoSpace::Local, "Local");
+        });
+    }
+
+    //Input only: call BEFORE camera navigation and picking, paint() afterwards.
+    pub fn interact(
+        &mut self,
+        ui: &egui::Ui,
+        response: &egui::Response,
+        rect: egui::Rect,
+        state: &mut EditorState,
+    ) -> GizmoStatus {
+        match self.mode {
+            GizmoMode::Translate => self.translate.interact(ui, response, rect, self.space, state),
+            GizmoMode::Rotate => self.rotate.interact(ui, response, rect, self.space, state),
+            GizmoMode::Scale => GizmoStatus::default(), //TODO: GizmoScale
+        }
+    }
+
+    pub fn paint(&self, painter: &egui::Painter, state: &EditorState, rect: egui::Rect) {
+        match self.mode {
+            GizmoMode::Translate => self.translate.paint(painter, state, rect, self.space),
+            GizmoMode::Rotate => self.rotate.paint(painter, state, rect, self.space),
+            GizmoMode::Scale => {} //TODO: GizmoScale
+        }
+    }
 }
 
 //What the gizmo is attached to: the selected object, or the selected point light.
@@ -103,6 +204,25 @@ pub fn move_target(state: &mut EditorState, selection: Selection, position: Vec3
         Selection::Ambient | Selection::None => return,
     }
     state.mark_scene_changed();
+}
+
+//Write a new rotation through the same setter and undo key as the Properties panel. Objects only (lights have no rotation).
+pub fn rotate_target(state: &mut EditorState, selection: Selection, rotation: Quat) {
+    if let Selection::Object(index) = selection {
+        state.begin_scene_edit(EditKey::Transform(index));
+        state.scene.scene_objects[index]
+            .get_transform_mut()
+            .set_rotation(rotation);
+        state.mark_scene_changed();
+    }
+}
+
+//The three axis directions in WORLD space for the current space mode (shared by every gizmo)
+pub fn axis_directions(space: GizmoSpace, target: &GizmoTarget) -> [Vec3; 3] {
+    Axis::ALL.map(|axis| match space {
+        GizmoSpace::World => axis.unit(),
+        GizmoSpace::Local => (target.rotation * axis.unit()).normalize_or_zero(),
+    })
 }
 
 //World <-> screen helper for the Scene View image rect. Holds copies only, so it never borrows the state.

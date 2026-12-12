@@ -57,29 +57,41 @@ impl PropertiesView {
         let mut position = transform.get_translation();
         let mut scale = transform.get_scale();
 
+        /* 
         if self.euler_for != Some(index) {
             let (y, x, z) = transform.get_rotation().to_euler(EulerRot::YXZ);
             self.euler_deg = Vec3::new(x.to_degrees(), y.to_degrees(), z.to_degrees());
             self.euler_for = Some(index);
-        }
+        } */
 
-        let moved = vec3_row(ui, "Position", &mut position, 0.05);
-        let rotated = vec3_row(ui, "Rotation", &mut self.euler_deg, 0.5);
-        let scaled = vec3_row(ui, "Scale", &mut scale, 0.01);
-
-        if moved || rotated || scaled {
-            state.begin_scene_edit(EditKey::Transform(index));
-            let object = &mut state.scene.scene_objects[index];
-            let t = object.get_transform_mut();
-            t.set_translation(position);
-            t.set_scale(scale);
-            t.set_rotation(Quat::from_euler(
+       let cached = Quat::from_euler(
                 EulerRot::YXZ,
                 self.euler_deg.y.to_radians(),
                 self.euler_deg.x.to_radians(),
                 self.euler_deg.z.to_radians(),
-            ));
-            state.mark_scene_changed();
+            );
+        let stale = self.euler_for != Some(index) ||    //stale if index changed
+            cached.dot(transform.get_rotation()).abs() < 0.999999;  //or if dot no longer == 1
+            
+        if stale {
+            let moved = vec3_row(ui, "Position", &mut position, 0.05);
+            let rotated = vec3_row(ui, "Rotation", &mut self.euler_deg, 0.5);
+            let scaled = vec3_row(ui, "Scale", &mut scale, 0.01);
+
+            if moved || rotated || scaled {
+                state.begin_scene_edit(EditKey::Transform(index));
+                let object = &mut state.scene.scene_objects[index];
+                let t = object.get_transform_mut();
+                t.set_translation(position);
+                t.set_scale(scale);
+                t.set_rotation(Quat::from_euler(
+                    EulerRot::YXZ,
+                    self.euler_deg.y.to_radians(),
+                    self.euler_deg.x.to_radians(),
+                    self.euler_deg.z.to_radians(),
+                ));
+                state.mark_scene_changed();
+            }
         }
     }
 

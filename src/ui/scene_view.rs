@@ -6,13 +6,13 @@ use eframe::egui::{self, ColorImage, Sense, TextureHandle, TextureOptions};
 
 use crate::film::Film;
 use super::{object_view::scene_wireframe_segments, state::EditorState, selection::Selection, light_markers};
-use super::gizmo::{translate::GizmoTranslate, GizmoSpace};
+use super::gizmo::Gizmos;
 
 pub struct SceneView {
     film: Film,
     texture: TextureHandle,
     wireframes: Vec<Vec<[glam::Vec3; 2]>>,
-    gizmo_t: GizmoTranslate,
+    gizmos: Gizmos,
 }
 
 impl SceneView {
@@ -29,7 +29,7 @@ impl SceneView {
             film,
             texture,
             wireframes,
-            gizmo_t: GizmoTranslate::new(),
+            gizmos: Gizmos::new(), //holds all gizmo information
         }
     }
 
@@ -69,11 +69,8 @@ impl SceneView {
             self.film.get_width(),
             self.film.get_height()
         ));
-        ui.horizontal(|ui| { //label for Gizmo space
-            ui.label("Gizmo Space:");
-            ui.selectable_value(&mut self.gizmo_t.space, GizmoSpace::World, "World");
-            ui.selectable_value(&mut self.gizmo_t.space, GizmoSpace::Local, "Local");
-        });
+        //use ui from gizmos
+        self.gizmos.show_controls(ui);
 
         //size of the image once it's fitted into the space we have left
         let available = ui.available_size();
@@ -108,7 +105,8 @@ impl SceneView {
         }
 
         //camera navigation
-        let gizmo_status = self.gizmo_t.interact(ui, &response, image_rect, state); //call the interact method from GizmoTranslate to know if user is dragging
+        self.gizmos.handle_hotkeys(ui.ctx());
+        let gizmo_status = self.gizmos.interact(ui, &response, image_rect, state); //call the interact method from Gizmos to know if user is dragging
         if !gizmo_status.dragging && state.editor_camera.handle_input(ui, &response) {
             state.mark_camera_changed();
         }
@@ -121,7 +119,7 @@ impl SceneView {
         //render the markers and gizmos
         let markers = light_markers::layout(state, image_rect);
         light_markers::paint(&painter, state, &markers);                //overlay light markers
-        self.gizmo_t.paint(&painter, state, image_rect);                //overlay gizmos
+        self.gizmos.paint(&painter, state, image_rect);                //overlay gizmos
 
         //if hovering something clickable (using hit test), set the icon to a pointing hand
         if response

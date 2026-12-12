@@ -8,13 +8,15 @@
 //  3. New position = P0 + A * (param - start_param).
 //Subtracting start_param is the "grab offset": the arrow doesn't jump to the cursor when you grab it away from its tip.
 //Using a ray/line solve (not mouse pixel deltas) keeps the object under the cursor at any distance and angle.
+//
+//World/Local space and the active mode live in `Gizmos` (mod.rs); the space is passed into interact() and paint().
 
 use eframe::egui::{self, Color32, PointerButton, Pos2, Stroke};
 use glam::Vec3;
 
 use super::{
-    closest_axis_param, distance_to_segment, move_target, target_of, Axis, GizmoSpace, GizmoStatus,
-    GizmoTarget, ScreenFrame,
+    axis_directions, closest_axis_param, distance_to_segment, move_target, target_of, Axis,
+    GizmoSpace, GizmoStatus, GizmoTarget, ScreenFrame,
 };
 use crate::ui::state::EditorState;
 
@@ -34,7 +36,6 @@ struct Drag {
 }
 
 pub struct GizmoTranslate {
-    pub space: GizmoSpace,
     hovered: Option<Axis>,
     drag: Option<Drag>,
 }
@@ -42,18 +43,15 @@ pub struct GizmoTranslate {
 impl GizmoTranslate {
     pub fn new() -> Self {
         Self {
-            space: GizmoSpace::World,
             hovered: None,
             drag: None,
         }
     }
 
-    //The three axis directions in WORLD space for the current space mode
-    fn directions(&self, target: &GizmoTarget) -> [Vec3; 3] {
-        Axis::ALL.map(|axis| match self.space {
-            GizmoSpace::World => axis.unit(),
-            GizmoSpace::Local => (target.rotation * axis.unit()).normalize_or_zero(),
-        })
+    //Forget hover/drag state (used when the gizmo mode changes)
+    pub fn cancel(&mut self) {
+        self.hovered = None;
+        self.drag = None;
     }
 
     //Screen endpoints of one arrow, or None if it's off-screen or too foreshortened to use
@@ -88,15 +86,15 @@ impl GizmoTranslate {
         ui: &egui::Ui,
         response: &egui::Response,
         rect: egui::Rect, //the rect the image is actually painted in (NOT response.rect)
+        space: GizmoSpace,
         state: &mut EditorState,
     ) -> GizmoStatus {
         let Some(target) = target_of(state) else {
-            self.hovered = None;
-            self.drag = None;
+            self.cancel();
             return GizmoStatus::default();
         };
         let frame = ScreenFrame::new(state, rect);
-        let directions = self.directions(&target);
+        let directions = axis_directions(space, &target);
 
         //1. a drag in progress
         if let Some(drag) = self.drag {
@@ -146,12 +144,12 @@ impl GizmoTranslate {
         }
     }
 
-    pub fn paint(&self, painter: &egui::Painter, state: &EditorState, rect: egui::Rect) {
+    pub fn paint(&self, painter: &egui::Painter, state: &EditorState, rect: egui::Rect, space: GizmoSpace) {
         let Some(target) = target_of(state) else {
             return;
         };
         let frame = ScreenFrame::new(state, rect);
-        let directions = self.directions(&target);
+        let directions = axis_directions(space, &target);
 
         for (axis, direction) in Axis::ALL.into_iter().zip(directions) {
             let Some((start, end)) = Self::handle_segment(&frame, target.origin, direction) else {
@@ -163,7 +161,7 @@ impl GizmoTranslate {
 
         if let Some(origin) = frame.project(target.origin) {
             painter.circle_filled(origin, 4.0, Color32::WHITE);
-            painter.circle_stroke(origin, 4.0, Stroke::new(1.0, Color32::from_gray(30)));
+            painter.circle_stroke(origin, 4.0, Stroke::new(1.0_f32, Color32::from_gray(30)));
         }
     }
 }
@@ -175,8 +173,8 @@ fn draw_arrow(painter: &egui::Painter, start: Pos2, end: Pos2, color: Color32) {
     let base = end - direction * HEAD_LENGTH_PX;
 
     //shaft: dark underlay first so it reads on any background
-    painter.line_segment([start, base], Stroke::new(5.0, dark));
-    painter.line_segment([start, base], Stroke::new(3.0, color));
+    painter.line_segment([start, base], Stroke::new(5.0_f32, dark));
+    painter.line_segment([start, base], Stroke::new(3.0_f32, color));
 
     painter.add(egui::Shape::convex_polygon(
         vec![
@@ -185,6 +183,6 @@ fn draw_arrow(painter: &egui::Painter, start: Pos2, end: Pos2, color: Color32) {
             base - perpendicular * HEAD_HALF_WIDTH_PX,
         ],
         color,
-        Stroke::new(1.0, dark),
+        Stroke::new(1.0_f32, dark),
     ));
 }
