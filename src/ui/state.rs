@@ -32,6 +32,7 @@ pub struct EditorState {
     pub wireframe_mode: bool,
     history: EditorHistory,
     pub light_selected: LightSelected,
+    pub uniform_scale: bool,
 }
 
 impl EditorState {
@@ -58,6 +59,7 @@ impl EditorState {
             wireframe_mode: false,
             history: EditorHistory::default(),
             light_selected: LightSelected::No,
+            uniform_scale: false,
         }
     }
 

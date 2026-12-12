@@ -10,13 +10,14 @@
 //    (The world <-> local conversion in shape.rs is for ray intersection and is unrelated to gizmos.)
 
 pub mod rotate;
+pub mod scale;
 pub mod translate;
 
 use eframe::egui::{self, Color32, Pos2};
 use glam::{Quat, Vec3};
 
 use crate::{camera::Camera, ray::Ray};
-use self::{rotate::GizmoRotate, translate::GizmoTranslate};
+use self::{rotate::GizmoRotate, scale::GizmoScale, translate::GizmoTranslate};
 use super::{history::EditKey, selection::Selection, state::EditorState};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,6 +74,7 @@ pub struct Gizmos {
     pub space: GizmoSpace,
     translate: GizmoTranslate,
     rotate: GizmoRotate,
+    scale: GizmoScale,
 }
 
 impl Gizmos {
@@ -82,6 +84,7 @@ impl Gizmos {
             space: GizmoSpace::World,
             translate: GizmoTranslate::new(),
             rotate: GizmoRotate::new(),
+            scale: GizmoScale::new(),
         }
     }
 
@@ -90,6 +93,7 @@ impl Gizmos {
             self.mode = mode;
             self.translate.cancel();
             self.rotate.cancel();
+            self.scale.cancel();
         }
     }
 
@@ -114,8 +118,12 @@ impl Gizmos {
         }
     }
 
-    //"Gizmo Mode: Translate | Rotate | Scale     Gizmo Space: World | Local"
-    pub fn show_controls(&mut self, ui: &mut egui::Ui) {
+    //"Gizmo Mode: Translate | Rotate | Scale     Gizmo Space: World | Local     [chain] Uniform (Scale mode only)"
+    //`uniform_scale` is shared with the Properties panel (EditorState::uniform_scale).
+    pub fn show_controls(&mut self, ui: &mut egui::Ui, uniform_scale: &mut bool) {
+        //Scale always works along the object's own axes (a world-space non-uniform scale of a rotated object
+        //would need shear, which a translation/rotation/scale transform can't store), so Space doesn't apply to it.
+        let space_enabled = self.mode != GizmoMode::Scale;
         ui.horizontal_wrapped(|ui| {
             ui.label("Gizmo Mode:");
             let mut mode = self.mode;
@@ -124,13 +132,21 @@ impl Gizmos {
             ui.selectable_value(&mut mode, GizmoMode::Rotate, "Rotate")
                 .on_hover_text("Shortcut: 2");
             ui.selectable_value(&mut mode, GizmoMode::Scale, "Scale")
-                .on_hover_text("Shortcut: 3");
+                .on_hover_text("Shortcut: 3. Always uses the object's own axes.");
             self.set_mode(mode);
 
             ui.separator();
             ui.label("Gizmo Space:");
-            ui.selectable_value(&mut self.space, GizmoSpace::World, "World");
-            ui.selectable_value(&mut self.space, GizmoSpace::Local, "Local");
+            ui.add_enabled_ui(space_enabled, |ui| {
+                ui.selectable_value(&mut self.space, GizmoSpace::World, "World");
+                ui.selectable_value(&mut self.space, GizmoSpace::Local, "Local");
+            });
+
+            if self.mode == GizmoMode::Scale {
+                ui.separator();
+                ui.toggle_value(uniform_scale, "\u{1F517} Uniform")
+                    .on_hover_text("Scale all three axes together, keeping their proportions");
+            }
         });
     }
 
@@ -145,7 +161,7 @@ impl Gizmos {
         match self.mode {
             GizmoMode::Translate => self.translate.interact(ui, response, rect, self.space, state),
             GizmoMode::Rotate => self.rotate.interact(ui, response, rect, self.space, state),
-            GizmoMode::Scale => GizmoStatus::default(), //TODO: GizmoScale
+            GizmoMode::Scale => self.scale.interact(ui, response, rect, state),
         }
     }
 
@@ -153,7 +169,7 @@ impl Gizmos {
         match self.mode {
             GizmoMode::Translate => self.translate.paint(painter, state, rect, self.space),
             GizmoMode::Rotate => self.rotate.paint(painter, state, rect, self.space),
-            GizmoMode::Scale => {} //TODO: GizmoScale
+            GizmoMode::Scale => self.scale.paint(painter, state, rect),
         }
     }
 }
@@ -163,6 +179,7 @@ pub struct GizmoTarget {
     pub selection: Selection,
     pub origin: Vec3,
     pub rotation: Quat, //identity for lights
+    pub scale: Vec3,    //one for lights
 }
 
 pub fn target_of(state: &EditorState) -> Option<GizmoTarget> {
@@ -174,12 +191,14 @@ pub fn target_of(state: &EditorState) -> Option<GizmoTarget> {
                 selection,
                 origin: transform.get_translation(),
                 rotation: transform.get_rotation(),
+                scale: transform.get_scale(),
             })
         }
         Selection::Light(index) => Some(GizmoTarget {
             selection,
             origin: state.scene.scene_lights[index].get_position(),
             rotation: Quat::IDENTITY,
+            scale: Vec3::ONE,
         }),
         Selection::Ambient | Selection::None => None,
     }
@@ -215,6 +234,20 @@ pub fn rotate_target(state: &mut EditorState, selection: Selection, rotation: Qu
             .set_rotation(rotation);
         state.mark_scene_changed();
     }
+}
+
+//Write a new scale through the same setter and undo key as the Properties panel. Objects only.
+pub fn scale_target(state: &mut EditorState, selection: Selection, scale: Vec3) {
+    if let Selection::Object(index) = selection {
+        state.begin_scene_edit(EditKey::Transform(index));
+        state.scene.scene_objects[index].get_transform_mut().set_scale(scale);
+        state.mark_scene_changed();
+    }
+}
+
+//The gizmo target if (and only if) an object is selected: lights have no rotation or scale
+pub fn object_target(state: &EditorState) -> Option<GizmoTarget> {
+    target_of(state).filter(|target| matches!(target.selection, Selection::Object(_)))
 }
 
 //The three axis directions in WORLD space for the current space mode (shared by every gizmo)

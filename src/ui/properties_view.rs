@@ -7,6 +7,7 @@ use super::{history::EditKey, state::EditorState, selection::Selection};
 use crate::{
     color::Color,
     scene_file::{SceneFileError, SceneSaver},
+    ui::gizmo::scale::linked_scale,
 };
 
 pub struct PropertiesView {
@@ -72,11 +73,19 @@ impl PropertiesView {
             );
         let stale = self.euler_for != Some(index) ||    //stale if index changed
             cached.dot(transform.get_rotation()).abs() < 0.999999;  //or if dot no longer == 1
-            
+
         if stale {
+            //goto helper for positions
             let moved = vec3_row(ui, "Position", &mut position, 0.05);
+            //goto helper for rotations
             let rotated = vec3_row(ui, "Rotation", &mut self.euler_deg, 0.5);
+            //goto helper for scales, determine uniformity here
+            let scale_before = scale;
             let scaled = vec3_row(ui, "Scale", &mut scale, 0.01);
+            if scaled && state.uniform_scale {
+                scale = linked_scale(scale_before, scale);
+            }
+            ui.toggle_value(&mut state.uniform_scale, "\u{1F517} Uniform");
 
             if moved || rotated || scaled {
                 state.begin_scene_edit(EditKey::Transform(index));

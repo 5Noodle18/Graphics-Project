@@ -70,7 +70,7 @@ impl SceneView {
             self.film.get_height()
         ));
         //use ui from gizmos
-        self.gizmos.show_controls(ui);
+        self.gizmos.show_controls(ui, &mut state.uniform_scale);
 
         //size of the image once it's fitted into the space we have left
         let available = ui.available_size();
