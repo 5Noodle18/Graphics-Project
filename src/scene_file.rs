@@ -331,11 +331,17 @@ impl SceneSaver {
 
         let transform = shape.get_transform();
         let material = shape.get_mat();
+
+        let translation = match shape.as_any().downcast_ref::<PolyMesh>() {
+            Some(mesh) if mesh.get_source_path().is_some() => mesh.source_frame_translation(),
+            _ => transform.get_translation(),
+        };
+
         Ok(ObjectFile {
             id: format!("object-{}", index + 1),
             geometry,
             transform: TransformFile {
-                translation: transform.get_translation().to_array(),
+                translation: translation.to_array(),
                 rotation_xyzw: transform.get_rotation().to_array(),
                 scale: transform.get_scale().to_array(),
             },
@@ -386,34 +392,51 @@ impl SceneLoader {
 
         let mut objects: Vec<Box<dyn Shape>> = Vec::with_capacity(file.objects.len());
         for object in &file.objects {
+            let transform = object.transform.to_runtime(); //get the object's actual transform (file --> runtime)
+            //make sure to set each transform's position, meshes get special treatment because of offset
             let mut shape: Box<dyn Shape> = match &object.geometry {
-                GeometryFile::Sphere => Box::new(Sphere::new_default()),
-                GeometryFile::Plane => Box::new(Plane::new_default()),
+                GeometryFile::Sphere => {
+                    let mut sphere = Sphere::new_default();
+                    sphere.set_transform(transform);
+                    Box::new(sphere) 
+                }
+                GeometryFile::Plane => {
+                    let mut plane = Plane::new_default();
+                    plane.set_transform(transform);
+                    Box::new(plane)
+                }
                 GeometryFile::Mesh { source } => match source {
+                    //if mesh comes from path
                     MeshSourceFile::External { path } => {
                         let path = resolve_asset(asset_base, path);
-                        Box::new(ObjLoader::load_model(&path).map_err(|error| {
+                        let mut mesh = ObjLoader::load_model(&path).map_err(|error| 
                             SceneFileError::Asset {
-                                path: path.clone(),
-                                message: error.to_string(),
-                            }
-                        })?)
+                            path: path.clone(),
+                            message: error.to_string(),
+                        })?;
+                        mesh.set_source_frame_transform(transform);
+                        Box::new(mesh)
                     }
+                    //if mesh comes internally
                     MeshSourceFile::Embedded {
                         vertices,
                         normals,
                         triangles,
-                    } => Box::new(PolyMesh::new_with_normals(
-                        Transform::new(Vec3::ZERO),
-                        Material::new_default(),
-                        vertices.iter().copied().map(Vec3::from_array).collect(),
-                        triangles.clone(),
-                        normals.iter().copied().map(Vec3::from_array).collect(),
-                    )),
+                    } => {
+                        let mut mesh = PolyMesh::new_with_normals(
+                            Transform::new(Vec3::ZERO),
+                            Material::new_default(),
+                            vertices.iter().copied().map(Vec3::from_array).collect(),
+                            triangles.clone(),
+                            normals.iter().copied().map(Vec3::from_array).collect(),
+                        );
+                        mesh.set_source_frame_transform(transform);
+                        Box::new(mesh)
+                    }
                 },
             };
 
-            shape.set_transform(object.transform.to_runtime());
+            //shape.set_transform(object.transform.to_runtime()); //manual set here caused bug with mesh positions
             shape.set_mat(object.material.to_runtime(&texture_ids)?);
             objects.push(shape);
         }
