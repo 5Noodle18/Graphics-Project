@@ -12,7 +12,7 @@
 use eframe::egui::{self, Color32, PointerButton, Pos2, Stroke};
 use glam::Vec3;
 
-use super::{ //shared hierarchy from mod.rs
+use super::{
     closest_axis_param, distance_to_segment, move_target, target_of, Axis, GizmoSpace, GizmoStatus,
     GizmoTarget, ScreenFrame,
 };
@@ -87,6 +87,7 @@ impl GizmoTranslate {
         &mut self,
         ui: &egui::Ui,
         response: &egui::Response,
+        rect: egui::Rect, //the rect the image is actually painted in (NOT response.rect)
         state: &mut EditorState,
     ) -> GizmoStatus {
         let Some(target) = target_of(state) else {
@@ -94,7 +95,7 @@ impl GizmoTranslate {
             self.drag = None;
             return GizmoStatus::default();
         };
-        let frame = ScreenFrame::new(state, response.rect);
+        let frame = ScreenFrame::new(state, rect);
         let directions = self.directions(&target);
 
         //1. a drag in progress
