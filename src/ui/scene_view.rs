@@ -1,15 +1,18 @@
 //SceneView: the low-res render of the whole scene. Click an object to select it.
-//TODO(gizmos): draw translate/rotate/scale handles over the selected object (project with a view-projection Mat4).
+//Overlays (light markers and gizmos) are drawn on top AFTER a render and use image_rect
+//which is what the image itself is actually painted in
 
 use eframe::egui::{self, ColorImage, Sense, TextureHandle, TextureOptions};
 
 use crate::film::Film;
 use super::{object_view::scene_wireframe_segments, state::EditorState, selection::Selection, light_markers};
+use super::gizmo::{translate::GizmoTranslate, GizmoSpace};
 
 pub struct SceneView {
     film: Film,
     texture: TextureHandle,
     wireframes: Vec<Vec<[glam::Vec3; 2]>>,
+    gizmo_t: GizmoTranslate,
 }
 
 impl SceneView {
@@ -26,6 +29,7 @@ impl SceneView {
             film,
             texture,
             wireframes,
+            gizmo_t: GizmoTranslate::new(), 
         }
     }
 
@@ -53,8 +57,9 @@ impl SceneView {
     }
 
     pub fn show(&mut self, ui: &mut egui::Ui, state: &mut EditorState) {
+        //Headers and Labels
         ui.heading("Scene View");
-        ui.label(format!(
+        ui.label(format!(   //label for type of mode
             "{}: {} x {}",
             if state.wireframe_mode {
                 "Wireframe"
@@ -64,7 +69,13 @@ impl SceneView {
             self.film.get_width(),
             self.film.get_height()
         ));
+        ui.horizontal(|ui| { //label for Gizmo space
+            ui.label("Gizmo Space:");
+            ui.selectable_value(&mut self.gizmo_t.space, GizmoSpace::World, "World");
+            ui.selectable_value(&mut self.gizmo_t.space, GizmoSpace::Local, "Local");
+        });
 
+        //allocate size
         let available = ui.available_size();
         let image_size = egui::vec2(self.film.get_width() as f32, self.film.get_height() as f32);
         let scale = (available.x / image_size.x)
@@ -96,7 +107,8 @@ impl SceneView {
         };
 
         //camera navigation
-        if state.editor_camera.handle_input(ui, &response) {
+        let gizmo_status = self.gizmo_t.interact(ui, &response, state); //call the interact method from GizmoTranslate to know if user is dragging
+        if !gizmo_status.dragging && state.editor_camera.handle_input(ui, &response) {
             state.mark_camera_changed();
         }
 
@@ -105,9 +117,13 @@ impl SceneView {
             state.focus_selection();    
         }
 
-        //render the markers
+        //render the markers and gizmos
         let markers = light_markers::layout(state, response.rect);
-        light_markers::paint(&ui.painter_at(response.rect), state, &markers);
+        let painter = ui.painter_at(response.rect); //where the user is at
+        light_markers::paint(&painter, state, &markers);    //overlay light markers
+        self.gizmo_t.paint(&painter, state, response.rect); //overlay gizmos
+
+        //if hovering something clickable (using hit test), set the icon to a pointing hand
         if response
             .hover_pos()
             .and_then(|pos| light_markers::hit_test(&markers, pos))
@@ -116,8 +132,16 @@ impl SceneView {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
             }
 
+        //if gizmos
+        if gizmo_status.dragging {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);   //let user know they are dragging
+        }
+        else if gizmo_status.hovering {
+             ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);  //let user know they *can* drag
+        }
+
         //On click, either deal with the marker overlays or object picking, in that order
-        if response.clicked() {
+        if response.clicked() && !gizmo_status.hovering {
             if let Some(pos) = response.interact_pointer_pos() {
                 match light_markers::hit_test(&markers, pos) {
                     Some(index) => state.select(Selection::Light(index)), //markers execute first if Some

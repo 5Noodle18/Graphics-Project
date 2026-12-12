@@ -12,6 +12,7 @@ pub mod state;
 pub mod selection;
 pub mod hierarchy_view;
 pub mod light_markers;
+pub mod gizmo;
 
 use crate::scene::Scene;
 use crate::scene_catalog::SceneEntry;
