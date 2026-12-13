@@ -58,49 +58,46 @@ impl PropertiesView {
         let mut position = transform.get_translation();
         let mut scale = transform.get_scale();
 
-        /* 
-        if self.euler_for != Some(index) {
+        //Refresh the cached Euler angles if the selection changed, or if something else
+        //(a gizmo, undo/redo) rotated the object since we last wrote them.
+        let cached = Quat::from_euler(
+            EulerRot::YXZ,
+            self.euler_deg.y.to_radians(),
+            self.euler_deg.x.to_radians(),
+            self.euler_deg.z.to_radians(),
+        );
+        let stale = self.euler_for != Some(index)   //check if index stale
+            || cached.dot(transform.get_rotation()).abs() < 0.999999;   //or rotation is
+        if stale {  //fix
             let (y, x, z) = transform.get_rotation().to_euler(EulerRot::YXZ);
             self.euler_deg = Vec3::new(x.to_degrees(), y.to_degrees(), z.to_degrees());
             self.euler_for = Some(index);
-        } */
+        }
 
-       let cached = Quat::from_euler(
-                EulerRot::YXZ,
-                self.euler_deg.y.to_radians(),
-                self.euler_deg.x.to_radians(),
-                self.euler_deg.z.to_radians(),
-            );
-        let stale = self.euler_for != Some(index) ||    //stale if index changed
-            cached.dot(transform.get_rotation()).abs() < 0.999999;  //or if dot no longer == 1
+        //the rows always draw
+        let moved = vec3_row(ui, "Position", &mut position, 0.05);
+        let rotated = vec3_row(ui, "Rotation", &mut self.euler_deg, 0.5);
+        let scale_before = scale;
+        let scaled = vec3_row(ui, "Scale", &mut scale, 0.01);
+        if scaled && state.uniform_scale {
+            scale = linked_scale(scale_before, scale);
+        }
+        ui.toggle_value(&mut state.uniform_scale, "\u{1F517} Uniform");
 
-        if stale {
-            //goto helper for positions
-            let moved = vec3_row(ui, "Position", &mut position, 0.05);
-            //goto helper for rotations
-            let rotated = vec3_row(ui, "Rotation", &mut self.euler_deg, 0.5);
-            //goto helper for scales, determine uniformity here
-            let scale_before = scale;
-            let scaled = vec3_row(ui, "Scale", &mut scale, 0.01);
-            if scaled && state.uniform_scale {
-                scale = linked_scale(scale_before, scale);
-            }
-            ui.toggle_value(&mut state.uniform_scale, "\u{1F517} Uniform");
-
-            if moved || rotated || scaled {
-                state.begin_scene_edit(EditKey::Transform(index));
-                let object = &mut state.scene.scene_objects[index];
-                let t = object.get_transform_mut();
-                t.set_translation(position);
-                t.set_scale(scale);
+        if moved || rotated || scaled {
+            state.begin_scene_edit(EditKey::Transform(index));
+            let t = state.scene.scene_objects[index].get_transform_mut();
+            t.set_translation(position);
+            t.set_scale(scale);
+            if rotated {   // only touch the rotation when the Rotation boxes changed
                 t.set_rotation(Quat::from_euler(
                     EulerRot::YXZ,
                     self.euler_deg.y.to_radians(),
                     self.euler_deg.x.to_radians(),
                     self.euler_deg.z.to_radians(),
                 ));
-                state.mark_scene_changed();
             }
+            state.mark_scene_changed();
         }
     }
 
