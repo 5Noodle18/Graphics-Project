@@ -51,6 +51,10 @@ impl Light {
     pub fn set_color(&mut self, color: Color) {
         self.color = color;
     }
+
+    pub fn set_position(&mut self, position: Vec3) {
+        self.position = position;
+    }
 }
 
 #[cfg(test)]

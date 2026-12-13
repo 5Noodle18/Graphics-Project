@@ -1,15 +1,18 @@
 //SceneView: the low-res render of the whole scene. Click an object to select it.
-//TODO(gizmos): draw translate/rotate/scale handles over the selected object (project with a view-projection Mat4).
+//Overlays (light markers and gizmos) are drawn on top AFTER a render and use image_rect
+//which is what the image itself is actually painted in
 
 use eframe::egui::{self, ColorImage, Sense, TextureHandle, TextureOptions};
 
 use crate::film::Film;
-use super::{object_view::scene_wireframe_segments, state::EditorState};
+use super::{object_view::scene_wireframe_segments, state::EditorState, selection::Selection, light_markers};
+use super::gizmo::Gizmos;
 
 pub struct SceneView {
     film: Film,
     texture: TextureHandle,
     wireframes: Vec<Vec<[glam::Vec3; 2]>>,
+    gizmos: Gizmos,
 }
 
 impl SceneView {
@@ -26,6 +29,7 @@ impl SceneView {
             film,
             texture,
             wireframes,
+            gizmos: Gizmos::new(), //holds all gizmo information
         }
     }
 
@@ -53,8 +57,9 @@ impl SceneView {
     }
 
     pub fn show(&mut self, ui: &mut egui::Ui, state: &mut EditorState) {
+        //Headers and Labels
         ui.heading("Scene View");
-        ui.label(format!(
+        ui.label(format!(   //label for type of mode
             "{}: {} x {}",
             if state.wireframe_mode {
                 "Wireframe"
@@ -64,7 +69,10 @@ impl SceneView {
             self.film.get_width(),
             self.film.get_height()
         ));
+        //use ui from gizmos
+        self.gizmos.show_controls(ui, &mut state.uniform_scale);
 
+        //size of the image once it's fitted into the space we have left
         let available = ui.available_size();
         let image_size = egui::vec2(self.film.get_width() as f32, self.film.get_height() as f32);
         let scale = (available.x / image_size.x)
@@ -72,56 +80,71 @@ impl SceneView {
             .max(0.1);
         let display_size = image_size * scale;
 
-        let response = if state.wireframe_mode {
-            ui.centered_and_justified(|ui| {
-                let (rect, response) =
-                    ui.allocate_exact_size(display_size, Sense::click_and_drag());
-                self.paint_wireframe(
-                    ui.painter_at(rect),
-                    rect,
-                    state.editor_camera.camera(),
-                    state.selected_object,
-                );
-                response
-            })
-            .inner
+        //Claim ALL the remaining space for input, then center the image inside it ourselves.
+        //(centered_and_justified stretches the widget to fill the whole area while the image is drawn smaller
+        // in the middle, so response.rect was bigger than the picture. Projecting overlays through that bigger rect
+        // squashed them vertically around the center, which is why gizmos drifted off their objects.)
+        let (area, response) = ui.allocate_exact_size(available, Sense::click_and_drag());
+        let image_rect = egui::Align2::CENTER_CENTER.align_size_within_rect(display_size, area);
+        let painter = ui.painter_at(image_rect); //clips overlays to the image, like a viewport
+
+        if state.wireframe_mode {
+            self.paint_wireframe(
+                painter.clone(),
+                image_rect,
+                state.editor_camera.camera(),
+                state.selected_object,
+            );
         } else {
-            ui.centered_and_justified(|ui| {
-                ui.add(
-                    egui::Image::new((self.texture.id(), display_size))
-                        .sense(Sense::click_and_drag()),
-                )
-            })
-            .inner
-        };
+            painter.image(
+                self.texture.id(),
+                image_rect,
+                egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                egui::Color32::WHITE,
+            );
+        }
 
         //camera navigation
-        if state.editor_camera.handle_input(ui, &response) {
+        self.gizmos.handle_hotkeys(ui.ctx());
+        let gizmo_status = self.gizmos.interact(ui, &response, image_rect, state); //call the interact method from Gizmos to know if user is dragging
+        if !gizmo_status.dragging && state.editor_camera.handle_input(ui, &response) {
             state.mark_camera_changed();
         }
 
         //F = focus the selected object (egui only treats a release without drag as a click, so this doesn't fight orbiting)
         if response.hovered() && ui.input(|i| i.key_pressed(egui::Key::F)) {
-            if let Some(index) = state.selected_object_index() {
-                let object = &state.scene.scene_objects[index];
-                let transform = object.get_transform();
-                let (target, distance) = object
-                    .world_bounds()
-                    .map(|bounds| (bounds.center(), (bounds.radius() * 4.0).max(2.0)))
-                    .unwrap_or_else(|| {
-                        (
-                            transform.get_translation(),
-                            (transform.get_scale().max_element() * 4.0).max(2.0),
-                        )
-                    });
-                state.editor_camera.focus(target, distance);
-                state.mark_camera_changed();
-            }
+            state.focus_selection();
         }
 
-        if response.clicked() {
+        //render the markers and gizmos
+        let markers = light_markers::layout(state, image_rect);
+        light_markers::paint(&painter, state, &markers);                //overlay light markers
+        self.gizmos.paint(&painter, state, image_rect);                //overlay gizmos
+
+        //if hovering something clickable (using hit test), set the icon to a pointing hand
+        if response
+            .hover_pos()
+            .and_then(|pos| light_markers::hit_test(&markers, pos))
+            .is_some()
+        {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+
+        //if gizmos
+        if gizmo_status.dragging {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);   //let user know they are dragging
+        } else if gizmo_status.hovering {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);       //let user know they *can* drag
+        }
+
+        //On click, either deal with the marker overlays or object picking, in that order
+        if response.clicked() && !gizmo_status.hovering {
             if let Some(pos) = response.interact_pointer_pos() {
-                Self::pick(state, response.rect, pos);
+                match light_markers::hit_test(&markers, pos) {
+                    Some(index) => state.select(Selection::Light(index)),           //markers win ties
+                    None if image_rect.contains(pos) => Self::pick(state, image_rect, pos), //only pick inside the picture
+                    None => {}
+                }
             }
         }
     }
@@ -143,10 +166,8 @@ impl SceneView {
                 }
             }
         }
-        if state.selected_object != nearest {
-            state.selected_object = nearest; //clicking empty sky deselects
-            state.object_dirty = true;
-        }
+
+        state.select(Selection::from_object(nearest)); //clicking empty sky deselects
     }
 
     fn paint_wireframe(

@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 
 use eframe::egui::{self, ColorImage, TextureHandle, TextureOptions};
+use super::selection::Selection;
 use glam::Vec3;
 
 use crate::{
@@ -78,7 +79,7 @@ impl ObjectView {
         self.poll_import(ui, state);
 
         ui.heading("Object View");
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             if ui
                 .add_enabled(!self.importer.is_pending(), egui::Button::new("Import OBJ"))
                 .clicked()
@@ -117,11 +118,22 @@ impl ObjectView {
         ui.separator();
 
         let Some(index) = state.selected_object_index() else {
-            ui.label("Click an object in the Scene View to focus it here.");
+
+            match state.selection() {
+                Selection::Light(i) => {
+                    ui.label(format!("Light {} (point light)", i + 1));
+                }
+                Selection::Ambient => {
+                    ui.label("Ambient Light");
+                }
+                _ => {
+                    ui.label("Click an object in the Scene View to focus it here.");
+                }
+            }
             return;
         };
 
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(format!("Focused: Object {}", index + 1));
             if ui
                 .selectable_label(!state.wireframe_mode, "Shaded")

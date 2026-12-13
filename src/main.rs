@@ -43,7 +43,7 @@ fn main() {
     //preview::run(SceneCatalog::load(SCENE_MAIN).unwrap()).expect("Failed to open scene preview");
 
     //run the UI app
-    let (scene, catalog, selected_scene) = scene_catalog::SceneCatalog::load_initial("Earth Scene")
+    let (scene, catalog, selected_scene) = scene_catalog::SceneCatalog::load_initial("Comparison Scene")
         .expect("failed to load any scene from scenes/default");
     ui::run(scene, catalog, selected_scene).expect("failed to open the editor");
 }

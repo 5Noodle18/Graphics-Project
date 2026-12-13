@@ -375,12 +375,15 @@ impl MeshGeometry {
     }
 }
 
+const PIVOT_EPSILON: f32 = 1.0e-4;
+
 #[derive(Clone, Debug)]
 pub struct PolyMesh {
     transform: Transform,
     material: Material,
     geometry: Arc<MeshGeometry>,
     source_path: Option<PathBuf>,
+    pivot_offset: Vec3,
 }
 
 impl Shape for PolyMesh {
@@ -440,25 +443,27 @@ impl PolyMesh {
             material,
             geometry: Arc::new(MeshGeometry::new(Vec::new(), Vec::new(), Vec::new())),
             source_path: None,
+            pivot_offset: Vec3::ZERO,
         }
     }
 
     pub fn new_with_triangles(transform: Transform, material: Material, vertices: Vec<Vec3>, indices: Vec<[usize; 3]>) -> Self {
         let vertices_normals = Self::calculate_vertex_normals(&vertices, &indices);
-        PolyMesh {
-            transform,
-            material,
-            geometry: Arc::new(MeshGeometry::new(vertices, indices, vertices_normals)),
-            source_path: None,
-        }
+        Self::build(transform, material, vertices, indices, vertices_normals)
     }
 
     pub fn new_with_normals(transform: Transform, material: Material, vertices: Vec<Vec3>, indices: Vec<[usize; 3]>, vertices_normals: Vec<Vec3>) -> Self {
+        Self::build(transform, material, vertices, indices, vertices_normals)
+    }
+
+    fn build(transform: Transform, material: Material, vertices: Vec<Vec3>, indices: Vec<[usize; 3]>, normals: Vec<Vec3>) -> Self {
+        let (transform, vertices, pivot_offset) = Self::recenter(transform, vertices);
         PolyMesh {
             transform,
             material,
-            geometry: Arc::new(MeshGeometry::new(vertices, indices, vertices_normals)),
+            geometry: Arc::new(MeshGeometry::new(vertices, indices, normals)),
             source_path: None,
+            pivot_offset,
         }
     }
 
@@ -506,6 +511,29 @@ impl PolyMesh {
             .collect()
     }
 
+    //Move the geometry so its bounds centre is the local origin, and move the translation by the same amount
+    //so the mesh stays exactly where it was. Idempotent: already-centred geometry is left alone.
+    fn recenter(mut transform: Transform, mut vertices: Vec<Vec3>) -> (Transform, Vec<Vec3>, Vec3) {
+        let Some(bounds) = Bounds3::from_points(&vertices) else {
+            return (transform, vertices, Vec3::ZERO);
+        };
+        let center = bounds.center();
+        if center.length() <= PIVOT_EPSILON {
+            return (transform, vertices, Vec3::ZERO);
+        }
+        for vertex in &mut vertices {
+            *vertex -= center;
+        }
+        //old vertex = new vertex + center, so the new origin must land where the old centre was in the world
+        let compensated = transform.get_matrix().transform_point3(center);
+        transform.set_translation(compensated);
+        (transform, vertices, center)
+    }
+
+    pub fn source_frame_translation(&self) -> Vec3 {
+        self.transform.get_matrix().transform_point3(-self.pivot_offset)
+    }
+
     //getters
     pub fn get_point(&self) -> Vec3 {
         self.transform.get_translation()
@@ -533,8 +561,19 @@ impl PolyMesh {
         self.source_path.as_deref()
     }
 
+    pub fn get_pivot_offset(&self) -> Vec3 {
+        self.pivot_offset
+    }
+
     pub fn set_source_path(&mut self, source_path: PathBuf) {
         self.source_path = Some(source_path);
+    }
+    
+    //Apply a transform authored against the ORIGINAL (un-recentred) geometry, e.g. one read from a scene file.
+    pub fn set_source_frame_transform(&mut self, mut transform: Transform) {
+        let compensated = transform.get_matrix().transform_point3(self.pivot_offset);
+        transform.set_translation(compensated);
+        self.transform = transform;
     }
 }
 
@@ -795,13 +834,14 @@ mod tests {
     }
 
     fn linear_mesh_hit(mesh: &PolyMesh, ray: Ray) -> Option<TriangleHit> {
+        let local_ray = ray.transform(mesh.transform.get_inverse());
         let mut closest_t = f32::INFINITY;
         let mut closest_hit = None;
         for triangle_index in 0..mesh.get_triangle_indices().len() {
             let Some(triangle) = mesh.triangle_at(triangle_index) else {
                 continue;
             };
-            let Some(hit) = triangle.get_ray_intersection_result(ray, true, false) else {
+            let Some(hit) = triangle.get_ray_intersection_result(local_ray, true, false) else {
                 continue;
             };
             if hit.t < closest_t {
@@ -809,7 +849,12 @@ mod tests {
                 closest_hit = Some(hit);
             }
         }
-        closest_hit
+        closest_hit.map(|mut hit| {
+            hit.point = ray.evaluate(hit.t);
+            hit.weighted_normal = (mesh.transform.get_normal_matrix() * hit.weighted_normal)
+                .normalize_or_zero();
+            hit
+        })
     }
 
     #[test]

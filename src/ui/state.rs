@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use super::camera_controller::CameraController;
+use super::selection::LightSelected;
 use super::history::{EditKey, EditorHistory, EditorSnapshot};
 use crate::{
     scene::Scene,
@@ -30,6 +31,8 @@ pub struct EditorState {
     pub render_revision: u64,
     pub wireframe_mode: bool,
     history: EditorHistory,
+    pub light_selected: LightSelected,
+    pub uniform_scale: bool,
 }
 
 impl EditorState {
@@ -55,6 +58,8 @@ impl EditorState {
             render_revision: 0,
             wireframe_mode: false,
             history: EditorHistory::default(),
+            light_selected: LightSelected::No,
+            uniform_scale: false,
         }
     }
 
@@ -113,6 +118,7 @@ impl EditorState {
             &mut self.selected_object,
             &mut self.selected_light,
         );
+        self.normalize_selection();
         self.mark_scene_changed();
         true
     }
@@ -127,6 +133,7 @@ impl EditorState {
             &mut self.selected_object,
             &mut self.selected_light,
         );
+        self.normalize_selection();
         self.mark_scene_changed();
         true
     }
@@ -136,6 +143,8 @@ impl EditorState {
         self.history.checkpoint_discrete(snapshot);
         self.scene.scene_objects.push(object);
         self.selected_object = Some(self.scene.scene_objects.len() - 1);
+
+        self.light_selected = LightSelected::No;
         self.mark_scene_changed();
     }
 
@@ -269,6 +278,7 @@ impl EditorState {
             CameraController::from_camera(&self.scene.cameras[self.selected_camera]);
         self.selected_object = None;
         self.selected_light = 0;
+        self.light_selected = LightSelected::No;
         self.history.clear();
         self.mark_scene_changed();
     }

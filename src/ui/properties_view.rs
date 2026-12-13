@@ -3,10 +3,11 @@
 use eframe::egui;
 use glam::{EulerRot, Quat, Vec3};
 
-use super::{history::EditKey, state::EditorState};
+use super::{history::EditKey, state::EditorState, selection::Selection};
 use crate::{
     color::Color,
     scene_file::{SceneFileError, SceneSaver},
+    ui::gizmo::scale::linked_scale,
 };
 
 pub struct PropertiesView {
@@ -29,19 +30,22 @@ impl PropertiesView {
             ui.heading("Properties");
             ui.separator();
 
-            match state.selected_object_index() {
-                Some(index) => {
+            match state.selection() {
+                //prints the object properties (transform and material)
+                Selection::Object(index) => {
                     self.transform_section(ui, state, index);
                     ui.separator();
                     Self::material_section(ui, state, index);
                 }
-                None => {
-                    ui.label("Select an object in the Scene View.");
-                }
+                //print the light properties instead
+                Selection::Light(index) => Self::light_section(ui, state, index),
+                Selection::Ambient => Self::ambient_section(ui, state),
+                Selection::None => {
+                    ui.label("Select an object to view its properties. View the background by default.");
+                    Self::sky_section(ui, state)
+                },
             }
 
-            ui.separator();
-            Self::scene_section(ui, state);
             ui.separator();
             Self::scene_file_section(ui, state);
         });
@@ -54,29 +58,49 @@ impl PropertiesView {
         let mut position = transform.get_translation();
         let mut scale = transform.get_scale();
 
+        /* 
         if self.euler_for != Some(index) {
             let (y, x, z) = transform.get_rotation().to_euler(EulerRot::YXZ);
             self.euler_deg = Vec3::new(x.to_degrees(), y.to_degrees(), z.to_degrees());
             self.euler_for = Some(index);
-        }
+        } */
 
-        let moved = vec3_row(ui, "Position", &mut position, 0.05);
-        let rotated = vec3_row(ui, "Rotation", &mut self.euler_deg, 0.5);
-        let scaled = vec3_row(ui, "Scale", &mut scale, 0.01);
-
-        if moved || rotated || scaled {
-            state.begin_scene_edit(EditKey::Transform(index));
-            let object = &mut state.scene.scene_objects[index];
-            let t = object.get_transform_mut();
-            t.set_translation(position);
-            t.set_scale(scale);
-            t.set_rotation(Quat::from_euler(
+       let cached = Quat::from_euler(
                 EulerRot::YXZ,
                 self.euler_deg.y.to_radians(),
                 self.euler_deg.x.to_radians(),
                 self.euler_deg.z.to_radians(),
-            ));
-            state.mark_scene_changed();
+            );
+        let stale = self.euler_for != Some(index) ||    //stale if index changed
+            cached.dot(transform.get_rotation()).abs() < 0.999999;  //or if dot no longer == 1
+
+        if stale {
+            //goto helper for positions
+            let moved = vec3_row(ui, "Position", &mut position, 0.05);
+            //goto helper for rotations
+            let rotated = vec3_row(ui, "Rotation", &mut self.euler_deg, 0.5);
+            //goto helper for scales, determine uniformity here
+            let scale_before = scale;
+            let scaled = vec3_row(ui, "Scale", &mut scale, 0.01);
+            if scaled && state.uniform_scale {
+                scale = linked_scale(scale_before, scale);
+            }
+            ui.toggle_value(&mut state.uniform_scale, "\u{1F517} Uniform");
+
+            if moved || rotated || scaled {
+                state.begin_scene_edit(EditKey::Transform(index));
+                let object = &mut state.scene.scene_objects[index];
+                let t = object.get_transform_mut();
+                t.set_translation(position);
+                t.set_scale(scale);
+                t.set_rotation(Quat::from_euler(
+                    EulerRot::YXZ,
+                    self.euler_deg.y.to_radians(),
+                    self.euler_deg.x.to_radians(),
+                    self.euler_deg.z.to_radians(),
+                ));
+                state.mark_scene_changed();
+            }
         }
     }
 
@@ -126,6 +150,7 @@ impl PropertiesView {
         }
     }
 
+    /*
     fn scene_section(ui: &mut egui::Ui, state: &mut EditorState) {
         ui.label("Lighting");
 
@@ -183,6 +208,69 @@ impl PropertiesView {
             state.scene.sky_color.g,
             state.scene.sky_color.b,
         ];
+        if ui.color_edit_button_rgb(&mut sky).changed() {
+            state.begin_scene_edit(EditKey::SkyColor);
+            state.scene.sky_color = Color::new(sky[0], sky[1], sky[2]);
+            state.mark_scene_changed();
+        }
+    }
+    */
+
+    fn light_section(ui: &mut egui::Ui, state: &mut EditorState, index: usize) {
+        ui.label(format!("Light {}", index + 1));
+        let mut light = state.scene.scene_lights[index];
+        let mut changed = false;
+
+        let mut position = light.get_position();
+        if vec3_row(ui, "Position", &mut position, 0.05) {
+            light.set_position(position);
+            changed = true;
+        }
+        let mut intensity = light.get_intensity();
+        if ui.add(egui::Slider::new(&mut intensity, 0.0..=3.0).text("Intensity")).changed() {
+            light.set_intensity(intensity);
+            changed = true;
+        }
+        let color = light.get_base_color();
+        let mut rgb = [color.r, color.g, color.b];
+        if ui.color_edit_button_rgb(&mut rgb).changed() {
+            light.set_color(Color::new(rgb[0], rgb[1], rgb[2]));
+            changed = true;
+        }
+        if changed {
+            state.begin_scene_edit(EditKey::PointLight(index));
+            state.scene.scene_lights[index] = light;
+            state.mark_scene_changed();
+        }
+    }
+
+    fn ambient_section(ui: &mut egui::Ui, state: &mut EditorState) {
+        ui.label("Ambient Light");
+        let mut changed = false;
+        let mut intensity = state.scene.ambient_light.get_intensity();
+        let mut ambient = state.scene.ambient_light;
+        if ui.add(egui::Slider::new(&mut intensity, 0.0..=1.0).text("Intensity")).changed() {
+            ambient.set_intensity(intensity);
+            changed = true;
+        }
+        let color = ambient.get_base_color();
+        let mut rgb = [color.r, color.g, color.b];
+        if ui.color_edit_button_rgb(&mut rgb).changed() {
+            ambient.set_color(Color::new(rgb[0], rgb[1], rgb[2]));
+            changed = true;
+        }
+        if changed {
+            state.begin_scene_edit(EditKey::AmbientLight);
+            state.scene.ambient_light = ambient;
+            state.mark_scene_changed();
+        }
+    }
+
+    fn sky_section(ui: &mut egui::Ui, state: &mut EditorState) {
+        ui.label("Nothing selected. Pick an object or light in the Hierarchy or Scene View.");
+        ui.separator();
+        ui.label("Sky color");
+        let mut sky = [state.scene.sky_color.r, state.scene.sky_color.g, state.scene.sky_color.b];
         if ui.color_edit_button_rgb(&mut sky).changed() {
             state.begin_scene_edit(EditKey::SkyColor);
             state.scene.sky_color = Color::new(sky[0], sky[1], sky[2]);
