@@ -8,7 +8,7 @@
 - Implemented the camera controls
 - Added light overlays and improved hierarchy/selection behavior for lights.
 
-## Thang Nguyen
+## Quoc Thang Nguyen
 
 - Added scene-file persistence, saving/loading, path validation, and overwrite protection.
 - Added object import removal, editor history, shared geometry snapshots, and shape bounds.
