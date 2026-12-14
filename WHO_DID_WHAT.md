@@ -3,9 +3,10 @@
 ## Bryan Morales
 
 - Implemented the core UI structure: Properties View, Hierarchy View, Scene View, and Object View.
-- Implemented the core transformations: Translation, Rotation, and Scale gizmos.
+    - Properties: set transformations, Hierarchy: view list of objects, Scene: actual preview, Object: focused shot
+- Implemented the core transformations: Translation, Rotation, and Scale, plus their gizmos.
+- Implemented the camera controls
 - Added light overlays and improved hierarchy/selection behavior for lights.
-- Fixed transform-mesh positioning and gizmo overlay clamping issues.
 
 ## Thang Nguyen
 
@@ -15,6 +16,3 @@
 - Added a global scene wireframe shortcut.
 - Packaged scene assets and added dynamic file discovery.
 
-## Source
-
-- Based on the Git commit history for the Graphics-Project repository.
