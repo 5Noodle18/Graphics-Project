@@ -45,4 +45,4 @@ cargo run -- --render
 - Import OBJ meshes and treat them like any other scene object.
 - Save and load portable scene packages containing scene data and assets.
 
-More details are available in [LIVE_PREVIEW.md](LIVE_PREVIEW.md), [SCENE_FILES.md](SCENE_FILES.md), and the [5-minute demo script](DEMO_SCRIPT.md).
+More details are available in [LIVE_PREVIEW.md](LIVE_PREVIEW.md), [SCENE_FILES.md](SCENE_FILES.md), the [5-minute demo script](DEMO_SCRIPT.md), and [Who Did What](WHO_DID_WHAT.md).
