@@ -1,0 +1,322 @@
+{
+  "format": "graphics-project-scene",
+  "version": 1,
+  "name": "balls",
+  "render": {
+    "width": 1024,
+    "height": 768,
+    "sky_color": [
+      1.0,
+      0.16680396,
+      0.979383,
+      1.0
+    ]
+  },
+  "textures": [],
+  "ambient_light": {
+    "color": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "intensity": 0.57
+  },
+  "lights": [
+    {
+      "id": "light-1",
+      "position": [
+        -2.0,
+        5.0,
+        -2.0
+      ],
+      "color": [
+        0.7153944,
+        0.6501348,
+        0.0,
+        1.0
+      ],
+      "intensity": 0.5
+    },
+    {
+      "id": "light-2",
+      "position": [
+        2.0,
+        5.0,
+        -2.0
+      ],
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "intensity": 0.5
+    }
+  ],
+  "cameras": [
+    {
+      "id": "camera-1",
+      "position": [
+        -7.0,
+        4.0,
+        0.0
+      ],
+      "target": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "aspect_ratio": 1.3333334,
+      "vertical_fov_degrees": 60.0,
+      "viewplane_distance": 1.0
+    },
+    {
+      "id": "camera-2",
+      "position": [
+        7.0,
+        4.0,
+        0.0
+      ],
+      "target": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "aspect_ratio": 1.3333334,
+      "vertical_fov_degrees": 60.0,
+      "viewplane_distance": 1.0
+    },
+    {
+      "id": "camera-3",
+      "position": [
+        0.0,
+        2.0,
+        -7.0
+      ],
+      "target": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "aspect_ratio": 1.3333334,
+      "vertical_fov_degrees": 60.0,
+      "viewplane_distance": 1.0
+    },
+    {
+      "id": "camera-4",
+      "position": [
+        0.0,
+        2.0,
+        7.0
+      ],
+      "target": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "aspect_ratio": 1.3333334,
+      "vertical_fov_degrees": 60.0,
+      "viewplane_distance": 1.0
+    }
+  ],
+  "preview_camera": {
+    "id": "preview-camera",
+    "position": [
+      0.0,
+      2.0,
+      -7.0
+    ],
+    "target": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "aspect_ratio": 1.3333334,
+    "vertical_fov_degrees": 60.0,
+    "viewplane_distance": 1.0
+  },
+  "objects": [
+    {
+      "id": "object-1",
+      "geometry": {
+        "type": "sphere"
+      },
+      "transform": {
+        "translation": [
+          -0.9,
+          0.0,
+          0.0
+        ],
+        "rotation_xyzw": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "material": {
+        "base_color": [
+          0.34117648,
+          0.05490196,
+          0.015686275,
+          1.0
+        ],
+        "diffuse": 1.0,
+        "specular": 1.0,
+        "blinn_phong": 50.0,
+        "emissive": false
+      }
+    },
+    {
+      "id": "object-2",
+      "geometry": {
+        "type": "sphere"
+      },
+      "transform": {
+        "translation": [
+          0.1,
+          0.0,
+          0.0
+        ],
+        "rotation_xyzw": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "material": {
+        "base_color": [
+          0.34117648,
+          0.05490196,
+          0.015686275,
+          1.0
+        ],
+        "diffuse": 1.0,
+        "specular": 0.97,
+        "blinn_phong": 100.0,
+        "emissive": false
+      }
+    },
+    {
+      "id": "object-3",
+      "geometry": {
+        "type": "sphere"
+      },
+      "transform": {
+        "translation": [
+          1.5,
+          0.0,
+          0.0
+        ],
+        "rotation_xyzw": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "material": {
+        "base_color": [
+          0.34117648,
+          0.05490196,
+          0.015686275,
+          1.0
+        ],
+        "diffuse": 0.3,
+        "specular": 1.0,
+        "blinn_phong": 50.0,
+        "emissive": false
+      }
+    },
+    {
+      "id": "object-4",
+      "geometry": {
+        "type": "sphere"
+      },
+      "transform": {
+        "translation": [
+          0.8,
+          1.3,
+          0.0
+        ],
+        "rotation_xyzw": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "scale": [
+          2.38,
+          1.0,
+          1.0
+        ]
+      },
+      "material": {
+        "base_color": [
+          0.34117648,
+          0.05490196,
+          0.015686275,
+          1.0
+        ],
+        "diffuse": 0.3,
+        "specular": 0.3,
+        "blinn_phong": 50.0,
+        "emissive": false
+      }
+    },
+    {
+      "id": "object-5",
+      "geometry": {
+        "type": "plane"
+      },
+      "transform": {
+        "translation": [
+          0.0,
+          -1.0,
+          0.0
+        ],
+        "rotation_xyzw": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "material": {
+        "base_color": [
+          0.9411765,
+          0.9411765,
+          0.9411765,
+          1.0
+        ],
+        "diffuse": 1.0,
+        "specular": 1.0,
+        "blinn_phong": 10.0,
+        "emissive": false
+      }
+    }
+  ],
+  "glows": []
+}

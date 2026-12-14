@@ -1,0 +1,286 @@
+{
+  "format": "graphics-project-scene",
+  "version": 1,
+  "name": "ship_vase_scene",
+  "render": {
+    "width": 1024,
+    "height": 768,
+    "sky_color": [
+      0.5294118,
+      0.80784315,
+      0.92156863,
+      1.0
+    ]
+  },
+  "textures": [],
+  "ambient_light": {
+    "color": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "intensity": 0.75
+  },
+  "lights": [
+    {
+      "id": "light-1",
+      "position": [
+        4.2543335,
+        5.0,
+        2.840807
+      ],
+      "color": [
+        0.094502866,
+        0.5542486,
+        1.0,
+        1.0
+      ],
+      "intensity": 0.65
+    },
+    {
+      "id": "light-2",
+      "position": [
+        -4.859833,
+        3.4977303,
+        3.5232728
+      ],
+      "color": [
+        0.8739393,
+        0.19558115,
+        0.19558115,
+        1.0
+      ],
+      "intensity": 0.8
+    }
+  ],
+  "cameras": [
+    {
+      "id": "camera-1",
+      "position": [
+        12.0,
+        5.0,
+        4.0
+      ],
+      "target": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "aspect_ratio": 1.3333334,
+      "vertical_fov_degrees": 45.0,
+      "viewplane_distance": 1.0
+    },
+    {
+      "id": "camera-2",
+      "position": [
+        0.0,
+        5.0,
+        15.5
+      ],
+      "target": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "aspect_ratio": 1.3333334,
+      "vertical_fov_degrees": 45.0,
+      "viewplane_distance": 1.0
+    },
+    {
+      "id": "camera-3",
+      "position": [
+        -12.5,
+        5.0,
+        4.0
+      ],
+      "target": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "aspect_ratio": 1.3333334,
+      "vertical_fov_degrees": 45.0,
+      "viewplane_distance": 1.0
+    }
+  ],
+  "preview_camera": {
+    "id": "preview-camera",
+    "position": [
+      3.5,
+      2.5,
+      5.5
+    ],
+    "target": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "aspect_ratio": 1.3333334,
+    "vertical_fov_degrees": 45.0,
+    "viewplane_distance": 1.0
+  },
+  "objects": [
+    {
+      "id": "object-1",
+      "geometry": {
+        "type": "mesh",
+        "source": {
+          "source": "external",
+          "path": "assets/models/object-1-3152d9dee9909c06/corner_backdrop.obj"
+        }
+      },
+      "transform": {
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_xyzw": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "material": {
+        "base_color": [
+          0.6347825,
+          0.46302548,
+          0.033632632,
+          1.0
+        ],
+        "diffuse": 0.9,
+        "specular": 0.05,
+        "blinn_phong": 2.0,
+        "emissive": false
+      }
+    },
+    {
+      "id": "object-2",
+      "geometry": {
+        "type": "mesh",
+        "source": {
+          "source": "external",
+          "path": "assets/models/object-2-44e3befb8a845eb0/table.obj"
+        }
+      },
+      "transform": {
+        "translation": [
+          1.9657161,
+          1.2336365,
+          0.18858634
+        ],
+        "rotation_xyzw": [
+          -0.98383796,
+          0.0,
+          0.0,
+          0.17906134
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "material": {
+        "base_color": [
+          0.81071573,
+          0.7925426,
+          0.77992237,
+          1.0
+        ],
+        "diffuse": 0.7,
+        "specular": 0.3,
+        "blinn_phong": 15.0,
+        "emissive": false
+      }
+    },
+    {
+      "id": "object-3",
+      "geometry": {
+        "type": "mesh",
+        "source": {
+          "source": "external",
+          "path": "assets/models/object-3-ba9e200c670cb3be/vase.obj"
+        }
+      },
+      "transform": {
+        "translation": [
+          -1.6941468,
+          2.7071228,
+          0.0
+        ],
+        "rotation_xyzw": [
+          0.0,
+          0.0,
+          -0.84671223,
+          0.5320511
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "material": {
+        "base_color": [
+          0.28566498,
+          0.49527013,
+          0.7103283,
+          1.0
+        ],
+        "diffuse": 0.6,
+        "specular": 0.7,
+        "blinn_phong": 40.0,
+        "emissive": false
+      }
+    },
+    {
+      "id": "object-4",
+      "geometry": {
+        "type": "mesh",
+        "source": {
+          "source": "external",
+          "path": "assets/models/object-4-6960aec0718a3edc/pirate-ship.obj"
+        }
+      },
+      "transform": {
+        "translation": [
+          0.0,
+          3.8957844,
+          -2.8980048e-7
+        ],
+        "rotation_xyzw": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "scale": [
+          0.6958153,
+          0.47197354,
+          0.39224434
+        ]
+      },
+      "material": {
+        "base_color": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "diffuse": 1.0,
+        "specular": 1.0,
+        "blinn_phong": 0.0,
+        "emissive": false
+      }
+    }
+  ],
+  "glows": []
+}
